@@ -4,10 +4,12 @@ import { randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
-import { setTimeout as delay } from 'node:timers/promises';
+import { setTimeout as delay, setInterval } from 'node:timers/promises';
 
-const [evidenceArg, mysqlBin, php] = process.argv.slice(2);
+const [evidenceArg, mysqlBin, php, browserMode, reviewPortArg = '8092'] = process.argv.slice(2);
 assert.ok(evidenceArg && mysqlBin && php, 'Pass a new evidence directory, MariaDB bin directory, and PHP executable');
+const reviewPort = Number(reviewPortArg);
+assert.ok(Number.isInteger(reviewPort) && reviewPort >= 1024 && reviewPort <= 65535, 'Invalid loopback review port');
 const evidence = resolve(evidenceArg);
 mkdirSync(evidence);
 const data = join(evidence, 'db');
@@ -57,7 +59,7 @@ function fixture(mode) {
   return execFileSync(php,['tests/Support/ac05-http-fixture.php', mode], { cwd: root, env, encoding:'utf8', timeout:120000, windowsHide:true });
 }
 async function httpServer(mode, marker) {
-  const p = await port();
+  const p = browserMode === 'review' ? reviewPort : await port();
   const base = `http://127.0.0.1:${p}`;
   mkdirSync(join(env.LARAVEL_STORAGE_PATH,'framework','sessions'),{recursive:true});
   mkdirSync(join(env.LARAVEL_STORAGE_PATH,'framework','views'),{recursive:true});
@@ -99,7 +101,39 @@ try {
   const database = start(executable('mysqld'),['--no-defaults',`--datadir=${data}`,`--port=${dbPort}`,'--bind-address=127.0.0.1','--skip-name-resolve',`--log-error=${join(evidence,'maria.log')}`],process.env);
   await until(() => { if(database.exitCode!==null || database.launchError) throw new Error('MariaDB exited before readiness'); try { return sql('SELECT 1;'); } catch { return false; } }, 'MariaDB not ready');
   sql(`CREATE USER 'ac05_app'@'127.0.0.1' IDENTIFIED BY '${dbPassword}';`);
-  for (const mode of ['before','after']) {
+  if (browserMode) {
+    env.DB_DATABASE = 'r1_browser';
+    Object.assign(env, {PAYMENT_PLAN_V33_PRIMARY_NAVIGATION:'true', PLATFORM_FILAMENT_ENABLED:'false', PLATFORM_LEGACY_SYNC_ENABLED:'false', SESSION_COOKIE:'erp_r1_browser_synthetic', QUEUE_CONNECTION:'null', MAIL_MAILER:'log', R1_SYNTHETIC_BROWSER:'1'});
+    sql(`CREATE DATABASE r1_browser; GRANT ALL ON r1_browser.* TO 'ac05_app'@'127.0.0.1';`);
+    writeFileSync(join(evidence,'browser-migrate.log'),fixture('migrate'));
+    fixture('browser-setup');
+    sql("REVOKE ALL PRIVILEGES ON r1_browser.* FROM 'ac05_app'@'127.0.0.1'; GRANT SELECT,INSERT,UPDATE,DELETE ON r1_browser.* TO 'ac05_app'@'127.0.0.1';");
+    const server = await httpServer('none',join(evidence,'unused-marker'));
+    if(browserMode === 'review') {
+      writeFileSync(join(evidence,'review-login.txt'),['SYNTHETIC ONLY',server.base+'/login',...['requester','director','finance_staff','settlement_director','maker','general_manager','accountant'].map(role=>role+'@example.test'), 'Shared test password: '+loginPassword].join('\n'));
+      console.log('Synthetic review ready:',server.base);
+      const done = new AbortController();
+      const stopReview = () => done.abort();
+      process.once('SIGINT', stopReview);
+      process.once('SIGTERM', stopReview);
+      server.child.once('exit', stopReview);
+      try {
+        for await (const _ of setInterval(500, null, { signal: done.signal })) {
+          if (existsSync(join(evidence, 'stop-review'))) break;
+        }
+      } catch (error) {
+        if (error.name !== 'AbortError') throw error;
+      } finally {
+        process.off('SIGINT', stopReview);
+        process.off('SIGTERM', stopReview);
+        server.child.off('exit', stopReview);
+      }
+      rmSync(join(evidence,'review-login.txt'),{force:true});
+    } else {
+      const { journey } = await import('./r1-bank-browser-journey.mjs');
+      manifest.browser = await journey(server.base,loginPassword,() => JSON.parse(fixture('browser-state')),evidence);
+    }
+  } else for (const mode of ['before','after']) {
     env.DB_DATABASE = `ac05_${mode}`;
     sql(`CREATE DATABASE ${env.DB_DATABASE}; GRANT ALL ON ${env.DB_DATABASE}.* TO 'ac05_app'@'127.0.0.1';`);
     writeFileSync(join(evidence,`${mode}-migrate.log`), fixture('migrate'));

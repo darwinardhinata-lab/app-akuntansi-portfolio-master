@@ -7,6 +7,13 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 $root = dirname(__DIR__, 2);
+if (getenv('R1_SYNTHETIC_BROWSER') === '1' && ($_SERVER['REMOTE_ADDR'] ?? null) === '127.0.0.1') {
+    $public = realpath($root.'/public');
+    $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+    $asset = is_string($path) ? realpath($public.$path) : false;
+    if ($asset && str_starts_with($asset, $public.DIRECTORY_SEPARATOR) && is_file($asset)
+        && preg_match('/\.(css|js|woff2?|ico|png|svg)$/i', $asset)) return false;
+}
 require $root.'/vendor/autoload.php';
 $app = require $root.'/bootstrap/app.php';
 $kernel = $app->make(Kernel::class);
@@ -15,6 +22,9 @@ $request = Request::capture();
 if (!$app->environment('testing') || $request->server('REMOTE_ADDR') !== '127.0.0.1') {
     http_response_code(403);
     return;
+}
+if (getenv('R1_SYNTHETIC_BROWSER') === '1') {
+    config(['app.name' => \App\Modules\Platform\Support\MgiFreshStartPolicy::NAME]);
 }
 $mode = getenv('AC05_KILL_MODE');
 if ($request->is('payment-plan/api/action') && $request->isMethod('POST') && $request->input('mutationId') === 'ac05-http-post') {
