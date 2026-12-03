@@ -3,12 +3,25 @@
 namespace App\Filament\Pages;
 
 use App\Modules\PaymentPlan\Support\ErpActor;
+use App\Modules\PaymentPlan\Http\Controllers\WorkflowController;
 use App\Support\ErpPanelAccess;
 
 final class BankPayments extends \Filament\Pages\Page
 {
     protected string $view = 'payment_plan.bank_workspace';
     protected static ?string $slug = 'bank-payments';
+
+    public static function shouldRegisterNavigation(): bool
+    {
+        return !WorkflowController::isPrimary();
+    }
+
+    public function mount(): void
+    {
+        if (WorkflowController::isPrimary()) {
+            $this->redirectRoute('payment.index');
+        }
+    }
 
     public static function canAccess(): bool
     {
@@ -24,11 +37,6 @@ final class BankPayments extends \Filament\Pages\Page
     protected function getViewData(): array
     {
         abort_unless(static::canAccess(), 403);
-        return ['actor' => app(ErpActor::class)->resolve(request()), 'endpoints' => [
-            'data' => route('payment-plan-v33.data'), 'request' => route('payment-plan-v33.request'),
-            'action' => route('payment-plan-v33.action'), 'attachment' => route('payment-plan-v33.attachment'),
-            'download' => url('/payment-plan/api/attachment'), 'purchaseBills' => route('payment-plan-v33.purchase-bills'),
-            'print' => url('/payment-plan/bank'),
-        ]];
+        return ['actor' => app(ErpActor::class)->resolve(request()), 'endpoints' => WorkflowController::workspaceEndpoints()];
     }
 }

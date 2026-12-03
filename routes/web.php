@@ -152,6 +152,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/invoice-payment-allocations', [\App\Http\Controllers\InvoicePaymentAllocationController::class, 'store'])
         ->middleware(\App\Http\Middleware\AuthorizePaymentAction::class.':post')->name('invoice-payment-allocations.store');
     Route::get('/payment-plan', [PaymentPlanController::class, 'index'])->name('payment.index');
+    Route::get('/payment-plan/legacy', [PaymentPlanController::class, 'legacyIndex'])->name('payment.legacy');
     Route::get('/payment-plan/create', [PaymentPlanController::class, 'create'])->name('payment.create');
     Route::get('/payment-plan/template', [PaymentPlanController::class, 'downloadTemplate'])->name('payment.template');
     Route::get('/payment-plan/api/accounts', [PaymentPlanController::class, 'apiAccounts'])->name('payment.api_accounts');

@@ -27,7 +27,7 @@
 </head>
 <body>
 <main>
-    <a href="{{ \App\Filament\Pages\BankPayments::getUrl(panel: 'erp') }}#bankFunds">{{ __('bank_payment.funds_position') }}</a>
+    <a href="{{ \App\Modules\PaymentPlan\Http\Controllers\WorkflowController::isPrimary() ? route('payment.index') : \App\Filament\Pages\BankPayments::getUrl(panel: 'erp') }}#bankFunds">{{ __('bank_payment.funds_position') }}</a>
     <h1>{{ __('idr3.title') }}</h1>
     <section aria-labelledby="current-funds">
         <h2 id="current-funds">{{ __('idr3.current', ['date' => $today]) }}</h2>
