@@ -17,7 +17,7 @@
 </head>
 <body data-bank-request-id="{{ $row->id }}" data-bank-doc="{{ $payload['doc'] ?? $row->id }}">
     <button class="no-print" onclick="window.print()">{{ __('bank_payment.print') }}</button>
-    <table class="print-sheet"><thead><tr><th><h1>MGI · {{ __('bank_payment.title') }} — {{ $payload['doc'] ?? $row->id }}</h1></th></tr></thead><tbody><tr><td>
+    <table class="print-sheet"><thead><tr><th><h1>{{ \App\Modules\Platform\Support\MgiFreshStartPolicy::NAME }} · {{ __('bank_payment.title') }} — {{ $payload['doc'] ?? $row->id }}</h1></th></tr></thead><tbody><tr><td>
     <p>{{ __('bank_payment.status') }}: {{ __('bank_payment.statuses.'.$row->status) }} · {{ __('bank_payment.version') }}: {{ $row->version }}</p>
     <table>
         @foreach(['payee','amount','currency','due'] as $field)

@@ -78,6 +78,7 @@ class PaymentPlanBankHttpTest extends TestCase
         $created = $this->postJson(route('payment-plan-v33.request'), $requestInput)->assertCreated()->json();
         $version = $created['version'];
         $this->get(route('payment-plan-v33.print', $id))->assertOk()
+            ->assertSee('PT. Magicase Group Indonesia')->assertDontSee('BBW')
             ->assertSee($ap ? 'AP supplier' : 'Synthetic supplier')->assertSee('First service')->assertSee('Second service')->assertHeader('X-Content-Type-Options', 'nosniff');
         $this->get(route('payment-plan-v33.print', 'missing'))->assertNotFound();
         $outsider = User::factory()->create();
