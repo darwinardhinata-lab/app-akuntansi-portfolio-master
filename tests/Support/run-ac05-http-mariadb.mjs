@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay, setInterval } from 'node:timers/promises';
@@ -132,6 +132,26 @@ try {
     } else {
       const { journey } = await import('./r1-bank-browser-journey.mjs');
       manifest.browser = await journey(server.base,loginPassword,() => JSON.parse(fixture('browser-state')),evidence);
+      if (browserMode === 'restore') {
+        await stop(server.child);
+        const original = env.LARAVEL_STORAGE_PATH;
+        const recovered = join(original, 'restore-target');
+        const backupObjects = join(original, 'backup-objects');
+        const dump = execFileSync(executable('mysqldump'), [...client.slice(0, -1), '--single-transaction', 'r1_browser'], {timeout:30000, windowsHide:true});
+        cpSync(join(original,'app/private'), backupObjects, {recursive:true, errorOnExist:true, force:false});
+        const before = JSON.parse(fixture('browser-objects'));
+        assert.equal(Object.keys(before).length, 4);
+        sql('DROP DATABASE r1_browser; CREATE DATABASE r1_browser;');
+        execFileSync(executable('mysql'), [...client, 'r1_browser'], {input:dump, timeout:30000, windowsHide:true});
+        env.LARAVEL_STORAGE_PATH = recovered;
+        for (const path of ['app','framework/sessions','framework/views','framework/cache','logs']) mkdirSync(join(recovered,path), {recursive:true});
+        cpSync(backupObjects, join(recovered,'app/private'), {recursive:true, errorOnExist:true, force:false});
+        const restored = JSON.parse(fixture('browser-state'));
+        assert.deepEqual(restored, manifest.browser.final);
+        assert.deepEqual(JSON.parse(fixture('browser-objects')), before);
+        manifest.restore = {database: 'logical dump into recreated disposable schema', objectBackend:'isolated local private filesystem', objects:Object.keys(before).length, stateMatches:true, hashesMatch:true};
+        env.LARAVEL_STORAGE_PATH = original;
+      }
     }
   } else for (const mode of ['before','after']) {
     env.DB_DATABASE = `ac05_${mode}`;
@@ -196,7 +216,7 @@ try {
   }
 } finally {
   for (const child of [...children].reverse()) await stop(child);
-  for (const path of [data,env.LARAVEL_STORAGE_PATH]) if (existsSync(path)) rmSync(path,{recursive:true,force:true});
+  for (const path of [data,join(evidence,'storage')]) if (existsSync(path)) rmSync(path,{recursive:true,force:true});
   manifest.cleanup = {databaseRemoved:!existsSync(data), storageRemoved:!existsSync(env.LARAVEL_STORAGE_PATH), processes:[...children].map(child=>({pid:child.pid,exit:child.exitCode,signal:child.signalCode}))};
   writeFileSync(join(evidence,'manifest.json'),JSON.stringify(manifest,null,2));
 }

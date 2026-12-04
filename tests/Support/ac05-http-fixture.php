@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\DB;
 
 require dirname(__DIR__, 2).'/vendor/autoload.php';
 $app = require dirname(__DIR__, 2).'/bootstrap/app.php';
+$testStorage = getenv('LARAVEL_STORAGE_PATH');
+if ($testStorage) $app->useStoragePath($testStorage);
 $kernel = $app->make(Kernel::class);
 $kernel->bootstrap();
 $identity = DB::selectOne('SELECT DATABASE() AS db, @@port AS port, @@datadir AS dir, CONNECTION_ID() AS connection, VERSION() AS version');
@@ -68,7 +70,21 @@ if ($mode === 'snapshot') {
     echo json_encode(['connection'=>$identity->connection,'version'=>$identity->version,'engines'=>$engines,'state'=>$state], JSON_THROW_ON_ERROR), PHP_EOL;
     exit;
 }
-if ($mode === 'browser-state') {
+if ($mode === 'browser-state' || $mode === 'browser-objects') {
+    if ($mode === 'browser-objects') {
+        $disk = \Illuminate\Support\Facades\Storage::disk('local');
+        $objects = [];
+        foreach (DB::table('ppl_attachments')->orderBy('storage_key')->get(['storage_key', 'sha256']) as $row) {
+            if (!$disk->exists($row->storage_key) || !hash_equals($row->sha256, hash_file('sha256', $disk->path($row->storage_key)))) {
+                throw new RuntimeException('Restored attachment missing or hash differs');
+            }
+            $objects[$row->storage_key] = $row->sha256;
+        }
+        $files = $disk->allFiles(); sort($files);
+        if ($files !== array_keys($objects)) throw new RuntimeException('Private object inventory differs from DB');
+        echo json_encode($objects, JSON_THROW_ON_ERROR);
+        exit;
+    }
     $company = Company::sole();
     $bank = DB::transaction(fn () => (new BankPaymentControl())->lockContext($company->id)['_erp_projection']['idr3']);
     $bill = DB::table('purchase_bills')->sole();
