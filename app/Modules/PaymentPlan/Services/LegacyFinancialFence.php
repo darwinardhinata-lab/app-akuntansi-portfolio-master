@@ -70,7 +70,7 @@ final class LegacyFinancialFence
     /** Manual GL debits must not spend capacity held by the bank workflow.
      * Call immediately after lock(), before any journal writes or snapshot reads.
      */
-    public static function assertBankCapacity(array $lines): void
+    public static function assertBankCapacity(array $lines, ?string $replacementDate = null): void
     {
         if (!self::bankCapacityEnabled()) return;
         if (DB::transactionLevel() === 0) throw new RuleViolation('financial_transaction_required', 409);
@@ -90,8 +90,11 @@ final class LegacyFinancialFence
                 $code = DB::table('company_coa_mappings')->where('company_id', $context->company_id)
                     ->where('semantic_key', 'ppl.bank.'.$account['id'])->where('active', true)->value('account_code');
                 if (!$code || bccomp($net[$code] ?? '0.00', '0.00', 2) <= 0) continue;
-                $balance = (new ErpBankBalance())->project((int) $context->company_id, $account, $settings);
-                if (bccomp($net[$code], $balance['available'], 2) > 0) {
+                $projection = new ErpBankBalance();
+                $balance = $projection->project((int) $context->company_id, $account, $settings);
+                $available = $replacementDate === null ? $balance['available']
+                    : $projection->minimumAvailableSince($code, $balance['available'], $replacementDate);
+                if (bccomp($net[$code], $available, 2) > 0) {
                     throw new RuleViolation('funds_insufficient', 409);
                 }
             }

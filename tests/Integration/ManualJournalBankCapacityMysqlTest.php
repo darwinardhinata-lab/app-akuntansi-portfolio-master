@@ -1049,6 +1049,10 @@ class ManualJournalBankCapacityMysqlTest extends \Tests\Feature\ManualJournalBan
         $inbound = str_contains($this->name(), 'warehouse_inbound_race');
         $future = str_contains($this->name(), 'future_inbound');
         $futureWriter = str_contains($this->name(), 'future_writer');
+        $openingReplacement = str_contains($this->name(), 'opening_replacement_checks');
+        if ($openingReplacement && (getenv('MGI_TEST_PORT') !== '33411' || !getenv('F03_OPENING_TEST_DATADIR'))) {
+            $this->markTestSkipped('Opening replacement requires its disposable MariaDB instance.');
+        }
         $lifecycle = str_contains($this->name(), 'outbound_rollback');
         $residual = $lifecycle || str_contains($this->name(), 'residual_writer_committed');
         if ($residual && (getenv('MGI_TEST_PORT') !== '33397' || !getenv('F03_RESIDUAL_EVIDENCE'))) {
@@ -1068,6 +1072,13 @@ class ManualJournalBankCapacityMysqlTest extends \Tests\Feature\ManualJournalBan
             'username' => 'root', 'password' => '', 'database' => 'information_schema', 'charset' => 'utf8mb4',
             'collation' => 'utf8mb4_unicode_ci', 'prefix' => '', 'strict' => true];
         config(['database.connections.writer_admin' => $config]);
+        if ($openingReplacement) {
+            $identity = DB::connection('writer_admin')->selectOne('SELECT @@datadir AS datadir, VERSION() AS version');
+            $expected = realpath(getenv('F03_OPENING_TEST_DATADIR'));
+            $this->assertNotFalse($expected);
+            $this->assertSame($expected, realpath($identity->datadir));
+            $this->assertStringContainsString('MariaDB', $identity->version);
+        }
         if ($residual) {
             $identity = DB::connection('writer_admin')->selectOne('SELECT @@datadir AS datadir, VERSION() AS version');
             $this->assertSame($lifecycle ? 'd:/erp-recovery/m1-f03-lifecycle-20261127-db/data' : 'd:/erp-recovery/m1-f03-residual-guard-20261127-db/data',

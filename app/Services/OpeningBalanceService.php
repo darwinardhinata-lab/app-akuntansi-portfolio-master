@@ -11,8 +11,7 @@ class OpeningBalanceService
 {
     public function assertReplacementCapacity(JournalHeader $header, array $newLines): void
     {
-        if (! config('payment_plan_v33.bank_workflow', false) || ! config('payment_plan_v33.erp_bank_balance', false)
-            || substr((string) $header->transaction_date, 0, 10) > now('Asia/Jakarta')->toDateString()) {
+        if (! LegacyFinancialFence::bankCapacityEnabled()) {
             return;
         }
 
@@ -28,7 +27,7 @@ class OpeningBalanceService
             if (is_float($line['amount'])) $line['amount'] = number_format($line['amount'], 2, '.', '');
         }
         unset($line);
-        LegacyFinancialFence::assertBankCapacity($newLines);
+        LegacyFinancialFence::assertBankCapacity($newLines, substr((string) $header->transaction_date, 0, 10));
     }
 
     public function query()
