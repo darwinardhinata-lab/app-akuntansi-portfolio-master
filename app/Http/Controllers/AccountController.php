@@ -353,7 +353,7 @@ class AccountController extends Controller
                         }
                         $lines[] = $line;
                     }
-                    $header = app(\App\Services\OpeningBalanceService::class)->headerForDate($date->toDateString());
+                    $header = app(\App\Services\OpeningBalanceService::class)->headerForDate($date->toDateString(), save: false);
                     $lines = $service::prepareOpeningLines($lines, $header->journal_type);
                     app(\App\Services\OpeningBalanceService::class)->assertReplacementCapacity($header, $lines);
                     $header->forceFill(['currency_code' => $base, 'exchange_rate' => '1.00000000'])->save();
@@ -378,7 +378,7 @@ class AccountController extends Controller
             DB::beginTransaction();
 
             \App\Modules\PaymentPlan\Services\LegacyFinancialFence::lock();
-            $header = app(\App\Services\OpeningBalanceService::class)->headerForDate($request->transaction_date);
+            $header = app(\App\Services\OpeningBalanceService::class)->headerForDate($request->transaction_date, save: false);
 
             if (! config('platform.multicurrency_enabled')
                 && JournalDetail::query()->where('journal_id', $header->getKey())->whereNotNull('amount_txn')->exists()) {
@@ -433,6 +433,7 @@ class AccountController extends Controller
             }
 
             app(\App\Services\OpeningBalanceService::class)->assertReplacementCapacity($header, $detailsToInsert);
+            $header->save();
             JournalDetail::where('journal_id', $primaryKeyId)->delete();
             if (!empty($detailsToInsert)) {
                 JournalDetail::insert($detailsToInsert);

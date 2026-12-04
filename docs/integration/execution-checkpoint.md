@@ -1,3 +1,9 @@
+# 2026-12-04 - Accounting merged; F03 opening replacement review
+
+- PR #40 merged as `f33cadda094a8ed904f1362fecf2b94611a9e365`; parent pair `601345c1b3bf3c3551147f20203a2e5b931218d7`, `f7f1e5d5ab17c1ff96d11ffb247fdbd3263a27f2`. Remote merge tree `7c9f76a55c51729a171afc6724b59de79b0ac1a3` matches the candidate and both simulations. Accounting queue remains default off. Prior local evidence carries over within its scope.
+- Darwin approved blocking balance-decreasing opening replacements that would make protected available funds negative. Review branch `review/f03-opening-dates-20261204` uses the existing fence across form, FX form and CSV. Check from the later of Jakarta today and effective date through the last committed affected GL date; preserve present holds and unposted actual debits, and do not apply current holds retrospectively. Do not modify separate future-credit rules.
+- SQLite and dedicated MariaDB regression: 10 tests / 91 assertions total, `D:\ERP-Recovery\f03-opening-verify-20261204\phpunit.log`. D safe / D+1 −0.01 blocked by both form and CSV without persisted writes; exact zero and separately recorded synthetic funding accepted, preserving the hold and historical outflow. Dedicated schema dropped by the fixture and dedicated process shut down. No operational data, deployment or activation.
+
 # 2026-12-04 - R1 merged, v76 Accounting queue in draft
 
 - GitHub PR #39 merged as `601345c1b3bf3c3551147f20203a2e5b931218d7`. Remote parents, in order: `e139797dacd8c90b8779cbaca62f938339039d44`, `bcd7b637cb47f6eb61681535bf77eef2a7f1bcf9`. Tree `c1e3327d9287ebe882338a2617907d8a04e19a7f` matches authorization and the prior R1 witness. The old Edge manifest does not contain a SHA; worktree launch notes and reflog support attribution. Merge did not authorize v76 acceptance or deployment.

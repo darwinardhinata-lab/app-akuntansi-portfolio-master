@@ -16,10 +16,32 @@ final class ErpBankBalance
         return now('Asia/Jakarta')->toDateString();
     }
 
-    public function ledgerLines(string $code, string $through): Builder
+    public function ledgerLines(string $code, ?string $through = null): Builder
     {
         return ProtectedJournalQuery::table('journal_details')->join('journal_headers as h', 'h.journal_id', '=', 'journal_details.journal_id')
-            ->where('journal_details.account_code', $code)->whereDate('h.transaction_date', '<=', $through);
+            ->where('journal_details.account_code', $code)
+            ->when($through !== null, fn (Builder $query) => $query->whereDate('h.transaction_date', '<=', $through));
+    }
+
+    /** Carry current operational holds and unposted actual debits through the committed GL timeline. */
+    public function minimumAvailableSince(string $code, string $todayAvailable, string $effective): string
+    {
+        $today = self::businessDate();
+        $start = max($today, $effective);
+        $available = $todayAvailable;
+        $minimum = $start === $today ? $available : null;
+        $date = $today;
+        foreach ($this->ledgerLines($code)->where('h.transaction_date', '>=', \Illuminate\Support\Carbon::parse($today)->addDay()->toDateString())
+            ->orderBy('h.transaction_date')->cursor() as $line) {
+            $next = substr($line->transaction_date, 0, 10);
+            // Compare end-of-day totals, never intermediate lines of a balanced batch.
+            if ($next !== $date && ($date >= $start || $next > $start)) {
+                if ($minimum === null || bccomp($available, $minimum, 2) < 0) $minimum = $available;
+            }
+            $available = bcadd($available, $this->signedAmount($line), 2);
+            $date = $next;
+        }
+        return $minimum === null || bccomp($available, $minimum, 2) < 0 ? $available : $minimum;
     }
 
     public function signedAmount(object $line): string

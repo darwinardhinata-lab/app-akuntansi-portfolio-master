@@ -255,6 +255,47 @@ class ManualJournalBankCapacityTest extends \Tests\TestCase
         }
     }
 
+    public function test_opening_replacement_checks_future_day_and_retains_hold(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-11-27 12:00:00', 'Asia/Jakarta'));
+        try {
+            $f = $this->fixture();
+            DB::table('accounts')->where('account_code', '310001')->update(['normal_balance' => 'KREDIT']);
+            $day = '2026-11-28';
+            $url = route('account.store_opening_balance');
+            $import = route('account.import_opening_balance');
+            $replace = fn (string $bank) => $this->post($url, ['transaction_date' => $day,
+                'balances' => ['111003' => $bank, '610001' => bcsub('100.01', $bank, 2), '310001' => '100.01']]);
+            $replace('100.01')->assertSessionHas('success');
+            // Witness older committed GL from before future protected credits were blocked.
+            $old = PostingService::post(['transaction_date' => $day, 'journal_type' => 'MANUAL'], [
+                ['account_code' => '610001', 'position' => 'DEBET', 'amount' => '100.01'],
+                ['account_code' => '111003', 'position' => 'KREDIT', 'amount' => '100.01'],
+            ]);
+            $before = $this->state($f);
+            $this->assertSame('100.00', $before['balance']['available']);
+            $replace('0.00')->assertSessionHas('error', fn ($error) => str_contains($error, 'funds_insufficient'));
+            $this->assertSame($before, $this->state($f));
+            $this->post($import, ['tanggal_saldo' => $day, 'file' => \Illuminate\Http\UploadedFile::fake()->createWithContent('opening.csv',
+                "Account,Name,Debit,Credit\n610001,Other,100.01,0\n310001,Equity,0,100.01\n")])
+                ->assertSessionHas('error', fn ($error) => str_contains($error, 'funds_insufficient'));
+            $this->assertSame($before, $this->state($f));
+            $replace('0.01')->assertSessionHas('success');
+            $projection = new ErpBankBalance();
+            $this->assertSame('0.00', $projection->minimumAvailableSince('111003', '100.00', $day));
+            $this->post(route('jurnal.store'), ['transaction_date' => $day, 'description' => 'Synthetic replacement funding', 'details' => [
+                ['account_code' => '111003', 'position' => 'DEBET', 'amount' => '0.01'],
+                ['account_code' => '310001', 'position' => 'KREDIT', 'amount' => '0.01'],
+            ]])->assertSessionHas('success');
+            $replace('0.00')->assertSessionHas('success');
+            $this->assertSame('0.00', $projection->minimumAvailableSince('111003', '100.00', $day));
+            $this->assertSame($before['ppl_reservations'], $this->state($f)['ppl_reservations']);
+            $this->assertDatabaseHas('journal_details', ['journal_id' => $old->getKey(), 'account_code' => '111003', 'position' => 'KREDIT', 'amount' => '100.01']);
+        } finally {
+            $this->travelBack();
+        }
+    }
+
     public function test_opening_balance_replacement_must_preserve_reserved_idr3(): void
     {
         $f = $this->fixture('300.00');
