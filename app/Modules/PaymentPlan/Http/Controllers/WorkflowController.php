@@ -39,6 +39,7 @@ final class WorkflowController extends Controller
         return [
             'data' => route('payment-plan-v33.data'), 'request' => route('payment-plan-v33.request'),
             'action' => route('payment-plan-v33.action'), 'attachment' => route('payment-plan-v33.attachment'),
+            'accountingPayment' => route('payment-plan-v33.accounting-payment'),
             'download' => url('/payment-plan/api/attachment'), 'purchaseBills' => route('payment-plan-v33.purchase-bills'),
             'print' => url('/payment-plan/bank'),
         ];
@@ -59,7 +60,9 @@ final class WorkflowController extends Controller
             $actions = array_values(array_filter($actions, fn ($action) =>
                 (!in_array($action, \App\Modules\PaymentPlan\Services\BankPaymentControl::ACTIONS, true) || config('payment_plan_v33.reservations'))
                 && ($action !== 'post_external' || config('payment_plan_v33.posting'))));
-            $requests[] = ['request' => $payload, 'version' => $row->version, 'actions' => $actions];
+            $accountingReady = config('payment_plan_v33.accounting_queue') && in_array('post_external', $actions, true);
+            if (config('payment_plan_v33.accounting_queue')) $actions = array_values(array_diff($actions, ['post_external']));
+            $requests[] = ['request' => $payload, 'version' => $row->version, 'actions' => $actions, 'accountingReady' => $accountingReady];
         }
         $purchaseBills = [];
         $bankBalances = [];
@@ -183,6 +186,24 @@ final class WorkflowController extends Controller
         return app(\App\Modules\PaymentPlan\Services\PrivateAttachmentStore::class)->response($attachment, $request->boolean('preview'));
     }
 
+    public function accountingPayment(Request $request)
+    {
+        $actor = app(ErpActor::class)->resolve($request);
+        $data = $request->validate([
+            'action' => 'required|in:preview,post', 'id' => 'required|uuid', 'version' => 'required|integer|min:1',
+            'token' => ['required_if:action,post', 'prohibited_if:action,preview', 'regex:/\A[a-f0-9]{64}\z/D'],
+        ]);
+        try {
+            $accounting = new \App\Modules\PaymentPlan\Services\AccountingPayment($actor);
+            $result = $data['action'] === 'preview'
+                ? $accounting->preview($data['id'], (int) $data['version'])
+                : $accounting->post($data['id'], (int) $data['version'], $data['token']);
+            return response()->json($result)->header('Cache-Control', 'private, no-store');
+        } catch (RuleViolation $exception) {
+            return response()->json(['error' => $exception->rule], $exception->httpStatus);
+        }
+    }
+
     public function action(Request $request)
     {
         $actor = app(ErpActor::class)->resolve($request);
@@ -198,6 +219,9 @@ final class WorkflowController extends Controller
             'input.result' => 'sometimes|in:pending,failed',
         ]);
         try {
+            if ($data['action'] === 'post_external' && config('payment_plan_v33.accounting_queue')) {
+                throw new RuleViolation('ac_use_payment_flow', 409);
+            }
             $store = new WorkflowStore(fn () => new \DateTimeImmutable('now', new \DateTimeZone('UTC')));
             return response()->json($store->action($data['id'], (int) $data['version'], $data['mutationId'], $data['action'], $data['input'] ?? [], $actor));
         } catch (RuleViolation $exception) {

@@ -11,6 +11,7 @@ Route::middleware('auth')->prefix('payment-plan/api')->name('payment-plan-v33.')
     Route::post('attachment', [WorkflowController::class, 'attachment'])->name('attachment');
     Route::get('attachment/{id}', [WorkflowController::class, 'download'])->name('download');
     Route::post('action', [WorkflowController::class, 'action'])->name('action');
+    Route::post('accounting/payment', [WorkflowController::class, 'accountingPayment'])->name('accounting-payment');
 });
 Route::get('/payment-plan/bank', [WorkflowController::class, 'workspace'])->middleware('auth')->name('payment-plan-v33.workspace');
 Route::get('/payment-plan/bank/idr3/movements', [WorkflowController::class, 'idr3Movements'])->middleware('auth')->name('payment-plan-v33.idr3-movements');

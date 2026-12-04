@@ -103,7 +103,7 @@ try {
   sql(`CREATE USER 'ac05_app'@'127.0.0.1' IDENTIFIED BY '${dbPassword}';`);
   if (browserMode) {
     env.DB_DATABASE = 'r1_browser';
-    Object.assign(env, {PAYMENT_PLAN_V33_PRIMARY_NAVIGATION:'true', PLATFORM_FILAMENT_ENABLED:'false', PLATFORM_LEGACY_SYNC_ENABLED:'false', SESSION_COOKIE:'erp_r1_browser_synthetic', QUEUE_CONNECTION:'null', MAIL_MAILER:'log', R1_SYNTHETIC_BROWSER:'1'});
+    Object.assign(env, {PAYMENT_PLAN_V33_PRIMARY_NAVIGATION:'true', PAYMENT_PLAN_V33_ACCOUNTING_QUEUE:'true', PLATFORM_FILAMENT_ENABLED:'false', PLATFORM_LEGACY_SYNC_ENABLED:'false', SESSION_COOKIE:'erp_r1_browser_synthetic', QUEUE_CONNECTION:'null', MAIL_MAILER:'log', R1_SYNTHETIC_BROWSER:'1'});
     sql(`CREATE DATABASE r1_browser; GRANT ALL ON r1_browser.* TO 'ac05_app'@'127.0.0.1';`);
     writeFileSync(join(evidence,'browser-migrate.log'),fixture('migrate'));
     fixture('browser-setup');
