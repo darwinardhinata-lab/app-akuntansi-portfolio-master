@@ -58,6 +58,20 @@ final class V33ApprovalDomain
     }
 
     /** Stage and actor eligibility only. The mutation still validates evidence, balances and version. */
+    public function pettyQueueActions(array $request, array $actor): array
+    {
+        $actions = [];
+        foreach (['submit', 'ack_manager', 'ack_gm', 'return'] as $action) {
+            try {
+                $this->transition($request, $action, ['reason' => 'eligibility check'], $actor);
+                $actions[] = $action;
+            } catch (RuleViolation) {
+                // Keep queue eligibility consistent with the mutation rules.
+            }
+        }
+        return $actions;
+    }
+
     public function bankQueueActions(array $request, array $actor): array
     {
         if (($request['route'] ?? null) !== 'bank' || ($request['currency'] ?? null) !== 'IDR'

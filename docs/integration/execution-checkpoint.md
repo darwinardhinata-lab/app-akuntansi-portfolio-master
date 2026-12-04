@@ -1,3 +1,9 @@
+# 2026-12-04 - Petty Cash intake and acknowledgements
+
+- Based on verified Accounting merge `f33cadda094a8ed904f1362fecf2b94611a9e365`. Default-off `PAYMENT_PLAN_V33_PETTY_DRAFTS` exposes IDR cash and bank top-up draft creation through `/payment-plan`. Cash requires a department and validated items reconciling to the draft total. Owner submit and independent department manager/GM acknowledgements use the existing versioned event trail. Bank top-up is draft-only; cash settlement, approval, disbursement, receipt and posting adapters are not enabled.
+- Targeted synthetic HTTP tests including both bank regressions: 3 tests / 334 assertions. Covered default-off, line sum mismatch, actor and department denial, manager/GM separation, acknowledgement audit, and no payment event/reservation/journal. No COA mapping created or assumed. No browser acceptance or UAT claimed.
+- Next: verify cash evidence intake and approval under a disposable cash ledger; implement one receipt per paid top-up using frozen net and separately keyed transfer and receipt postings. Do not enable financial legs without validated mappings. Daily funding/packages, weekly reporting, Owner history, import, comments and notifications remain open.
+
 # 2026-12-04 - R1 merged, v76 Accounting queue in draft
 
 - GitHub PR #39 merged as `601345c1b3bf3c3551147f20203a2e5b931218d7`. Remote parents, in order: `e139797dacd8c90b8779cbaca62f938339039d44`, `bcd7b637cb47f6eb61681535bf77eef2a7f1bcf9`. Tree `c1e3327d9287ebe882338a2617907d8a04e19a7f` matches authorization and the prior R1 witness. The old Edge manifest does not contain a SHA; worktree launch notes and reflog support attribution. Merge did not authorize v76 acceptance or deployment.
