@@ -116,8 +116,8 @@ class PaymentPlanBankHttpTest extends TestCase
         $draftPrint = $this->actingAs($users['req'])->get(route('payment-plan-v33.print', $id))->assertOk()
             ->assertSee(__('bank_payment.manual_signature_note'))->assertSee(__('bank_payment.signature_states.missing'))
             ->assertSee('data-signature-slot="request_director" data-workflow-recorded="false"', false)
-            ->assertSee('data-signature-slot="general_manager" data-workflow-recorded="false"', false);
-        $this->assertSame(6, substr_count($draftPrint->getContent(), 'class="manual-space"'));
+            ->assertDontSee('class="settlement-sheet"', false);
+        $this->assertSame(3, substr_count($draftPrint->getContent(), 'class="manual-space"'));
         $action('req', 'submit', []);
         $action('dir', 'approve_request', ['checked' => true]);
         $upload = function ($kind) use (&$version, $id, $users) {

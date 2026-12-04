@@ -102,6 +102,7 @@ export async function journey(base, password, state, evidence) {
       const print=await posted.view.goto(base+'/payment-plan/bank/'+id+'/print');
       assert.equal(print.status(),200);
       await posted.view.screenshot({path:join(evidence,label+'-print.png'),fullPage:true});
+      await posted.view.pdf({path:join(evidence,label+'-print.pdf'),preferCSSPageSize:true,printBackground:true});
     }
     const last=state();
     assert.equal(last.requests.length,2);

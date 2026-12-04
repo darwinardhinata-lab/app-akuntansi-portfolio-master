@@ -16,6 +16,7 @@
     ];
 @endphp
 @foreach($groups as $group => $slots)
+    @continue($group !== $signatureSheet.'_signatures')
     <section class="signature-group" data-signature-group="{{ $group }}" aria-label="{{ __('bank_payment.'.$group) }}">
         <h2>{{ __('bank_payment.'.$group) }}</h2>
         <p class="signature-note">{{ __('bank_payment.manual_signature_note') }}</p>
@@ -35,9 +36,11 @@
         </tr></tbody></table>
     </section>
 @endforeach
+@if($signatureSheet === 'settlement')
 <section class="signature-group" data-workflow-approval="settlement">
     <h2>{{ __('bank_payment.settlement_director_record') }}</h2>
     <p>{{ __('bank_payment.workflow_record') }}: {{ __('bank_payment.signature_states.'.(!empty($payload['settlementApproval']) ? 'approved' : 'missing')) }}</p>
     <p>{{ $payload['settlementApproval']['actor'] ?? '—' }} · {{ __('bank_payment.workflow_actor_id') }}: {{ $payload['settlementApproval']['actorId'] ?? '—' }}</p>
     <p>{{ __('bank_payment.workflow_date') }}: {{ $payload['settlementApproval']['at'] ?? '—' }}</p>
 </section>
+@endif

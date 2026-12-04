@@ -14,10 +14,20 @@
     <style>
         @media screen and (max-width:600px){body{margin:14px}.print-sheet{table-layout:fixed}.print-items th,.print-items td{padding:4px}.print-items .numeric{white-space:normal;overflow-wrap:anywhere}}
     </style>
+    <style>
+        h1{overflow-wrap:anywhere}.print-items .numeric{white-space:normal;overflow-wrap:anywhere}.accounting{break-before:auto}
+        @page settlement{size:A4 landscape;margin:14mm}
+        @media print{
+            body{font-size:11pt;font-family:Arial,"Microsoft YaHei","Noto Sans CJK SC",sans-serif}
+            h1{font-size:15pt}.settlement-sheet,.evidence-sheet{page:settlement;break-before:page}
+            th,td{padding:4px 6px}.signature-group{margin:10px 0}.signature-grid{margin:6px 0}
+        }
+    </style>
 </head>
 <body data-bank-request-id="{{ $row->id }}" data-bank-doc="{{ $payload['doc'] ?? $row->id }}">
     <button class="no-print" onclick="window.print()">{{ __('bank_payment.print') }}</button>
-    <table class="print-sheet"><thead><tr><th><h1>{{ \App\Modules\Platform\Support\MgiFreshStartPolicy::NAME }} · {{ __('bank_payment.title') }} — {{ $payload['doc'] ?? $row->id }}</h1></th></tr></thead><tbody><tr><td>
+    <main><section class="request-sheet">
+    <h1>{{ \App\Modules\Platform\Support\MgiFreshStartPolicy::NAME }} · {{ __('bank_payment.title') }} — {{ $payload['doc'] ?? $row->id }}</h1>
     <p>{{ __('bank_payment.status') }}: {{ __('bank_payment.statuses.'.$row->status) }} · {{ __('bank_payment.version') }}: {{ $row->version }}</p>
     <table>
         @foreach(['payee','amount','currency','due'] as $field)
@@ -25,7 +35,9 @@
         @endforeach
         <tr><th>{{ __('bank_payment.bank') }}</th><td>{{ $payload['recipientBank'] ?? '—' }}</td></tr>
         <tr><th>{{ __('bank_payment.account') }}</th><td>{{ $payload['recipientAccount'] ?? '—' }}</td></tr>
-        <tr><th>{{ __('bank_payment.ap_source') }}</th><td>{{ $payload['purchaseBillId'] ?? '—' }}</td></tr>
+        @if(!empty($payload['invoice']))
+            <tr><th>{{ __('bank_payment.ap_source') }}</th><td>{{ $payload['invoice'] }}</td></tr>
+        @endif
     </table>
     @foreach(['subject','purpose'] as $field)
         <h2>{{ __('bank_payment.'.$field) }}</h2>
@@ -38,7 +50,12 @@
     @endforeach
         <tr class="item-total"><th colspan="4">{{ __('bank_payment.item_total') }}</th><td class="numeric">{{ $payload['amount'] ?? '—' }}<br>{{ $payload['currency'] ?? '' }}</td></tr>
     </tbody></table>
-    @include('payment_plan.bank_signatures')
+    @include('payment_plan.bank_signatures', ['signatureSheet' => 'request'])
+    </section>
+    @if(!empty($payload['settlement']))
+    <section class="settlement-sheet">
+    <h1>{{ $payload['doc'] ?? $row->id }} · {{ __('bank_payment.settlement_signatures') }}</h1>
+    @include('payment_plan.bank_signatures', ['signatureSheet' => 'settlement'])
     <h2 class="accounting">{{ __('bank_payment.approved_basis') }}</h2>
     @php($basis = $payload['accountingApproval']['basis'] ?? [])
     <table>
@@ -52,6 +69,7 @@
         @endforeach
         <tr><th>{{ __('bank_payment.gross') }}</th><td>{{ $basis['settlement']['gross'] ?? '—' }}</td></tr>
         <tr><th>{{ __('bank_payment.debit') }}</th><td>{{ $basis['settlement']['debit'] ?? '—' }}</td></tr>
+        <tr><th>{{ __('bank_payment.paid_date') }}</th><td>{{ $payload['paidDate'] ?? '—' }}</td></tr>
         <tr><th>{{ __('bank_payment.source') }}</th><td>{{ $basis['source_account']['name'] ?? '—' }} · {{ $basis['source_account']['number'] ?? '—' }}</td></tr>
         <tr><th>{{ __('bank_payment.ap_source') }}</th><td>{{ $basis['source']['number'] ?? '—' }} · {{ $basis['source']['journal_id'] ?? '—' }}</td></tr>
         @foreach($basis['lines'] ?? [] as $line)
@@ -62,6 +80,10 @@
     <p>{{ $payload['journal']['journalId'] ?? '—' }}
         @if(!empty($payload['journal']['reference'])) · {{ __('bank_payment.reference') }}: {{ $payload['journal']['reference'] }} @endif
     </p>
+    </section>
+    @endif
+    <section class="evidence-sheet">
+    <h1>{{ $payload['doc'] ?? $row->id }} · {{ __('bank_payment.private_evidence') }}</h1>
     <h2>{{ __('bank_payment.attachment') }}</h2>
     <table>
         @foreach($payload['attachments'] ?? [] as $attachment)
@@ -84,6 +106,6 @@
             <img src="{{ route('payment-plan-v33.download', ['id' => $photo->id, 'preview' => 1]) }}" alt="{{ $photo->name }}">
         </figure>
     @endforeach
-    </td></tr></tbody></table>
+    </section></main>
 </body>
 </html>
