@@ -1,3 +1,9 @@
+# 2026-12-04 - Bank print readability increment
+
+- Based on verified PR #40 merge `f33cadda094a8ed904f1362fecf2b94611a9e365`. Reference PDF was rendered locally in `D:\ERP-Recovery\v76-print-reference-20261204\`: application portrait p12, settlement landscape p13, supporting landscape p14 and separate cash voucher p29. The old AP screen render is in `D:\ERP-Recovery\finance-v76-restore-02\`.
+- Removed the outer single-row table, split the bank print into portrait application and landscape settlement/evidence sections, show the authoritative invoice number instead of its internal ID, show actual debit date and hide settlement on draft. Manual signatures and workflow metadata remain distinct from authorization. This is not the reference's independent print jobs, fixed grid, trilingual labels, snapshot or Petty Cash voucher.
+- PHPUnit 2 / 309. Disposable Edge direct IDR and partial AP passed and emitted both PDFs and screenshots to `D:\ERP-Recovery\v76-print-edge-20261204\`; each PDF has two A4 portrait and three A4 landscape pages. One-page application fit and exact pagination are not claimed. DB/storage removed. No rollout.
+
 # 2026-12-04 - R1 merged, v76 Accounting queue in draft
 
 - GitHub PR #39 merged as `601345c1b3bf3c3551147f20203a2e5b931218d7`. Remote parents, in order: `e139797dacd8c90b8779cbaca62f938339039d44`, `bcd7b637cb47f6eb61681535bf77eef2a7f1bcf9`. Tree `c1e3327d9287ebe882338a2617907d8a04e19a7f` matches authorization and the prior R1 witness. The old Edge manifest does not contain a SHA; worktree launch notes and reflog support attribution. Merge did not authorize v76 acceptance or deployment.
