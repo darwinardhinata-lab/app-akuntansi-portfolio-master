@@ -6,6 +6,7 @@ use App\Modules\PaymentPlan\Services\PurchaseBillAllocation;
 use App\Modules\PaymentPlan\Services\WorkflowStore;
 use App\Modules\Platform\Models\Company;
 use App\Modules\Platform\Models\Role;
+use App\Modules\Platform\Support\MgiFreshStartPolicy;
 use App\Support\PostingService;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,7 @@ $kernel->bootstrap();
 $identity = DB::selectOne('SELECT DATABASE() AS db, @@port AS port, @@datadir AS dir, CONNECTION_ID() AS connection, VERSION() AS version');
 if (!$app->environment('testing') || config('database.default') !== 'mysql'
     || config('database.connections.mysql.host') !== '127.0.0.1' || config('database.connections.mysql.url')
-    || !in_array($identity->db, ['ac05_before', 'ac05_after'], true) || (string) $identity->port !== getenv('DB_PORT')
+    || !in_array($identity->db, ['ac05_before', 'ac05_after', 'r1_browser'], true) || (string) $identity->port !== getenv('DB_PORT')
     || realpath($identity->dir) !== realpath(getenv('AC05_DATADIR')) || !str_contains($identity->version, 'MariaDB')) {
     throw new RuntimeException('Not the owned disposable AC05 MariaDB');
 }
@@ -67,13 +68,39 @@ if ($mode === 'snapshot') {
     echo json_encode(['connection'=>$identity->connection,'version'=>$identity->version,'engines'=>$engines,'state'=>$state], JSON_THROW_ON_ERROR), PHP_EOL;
     exit;
 }
-if ($mode !== 'setup') throw new InvalidArgumentException('Unknown AC05 fixture mode');
-$company = Company::create(['code'=>'MGI','name'=>'AC05 disposable','base_currency'=>'IDR','active'=>true]);
+if ($mode === 'browser-state') {
+    $company = Company::sole();
+    $bank = DB::transaction(fn () => (new BankPaymentControl())->lockContext($company->id)['_erp_projection']['idr3']);
+    $bill = DB::table('purchase_bills')->sole();
+    $residual = DB::transaction(fn () => (new PurchaseBillAllocation())->source($bill->id, $company->id)['residual']);
+    echo json_encode(['bank'=>$bank, 'residual'=>$residual,
+        'requests'=>DB::table('ppl_requests')->orderBy('doc')->get(['id','doc','status','version']),
+        'reservations'=>DB::table('ppl_reservations')->orderBy('request_id')->get(['request_id','status','amount']),
+        'events'=>DB::table('ppl_payment_events')->orderBy('request_id')->get(['request_id','journal_id']),
+        'journals'=>DB::table('journal_headers')->count(), 'intents'=>DB::table('accounting_posting_intents')->where('source_type','PPL_PAYMENT_EVENT')->count(),
+        'attachments'=>DB::table('ppl_attachments')->count()], JSON_THROW_ON_ERROR);
+    exit;
+}
+if (!in_array($mode, ['setup','browser-setup'], true)) throw new InvalidArgumentException('Unknown AC05 fixture mode');
+$browser = $mode === 'browser-setup';
+$companyAttributes = ['code'=>'MGI','name'=>'AC05 disposable','base_currency'=>'IDR','active'=>true];
+if ($browser) {
+    $profile = DB::table('company_profiles')->sole();
+    DB::table('company_profiles')->where('id', $profile->id)->update(MgiFreshStartPolicy::profile((array) $profile));
+    $companyAttributes = MgiFreshStartPolicy::company($companyAttributes + ['legacy_company_profile_id'=>$profile->id]);
+}
+$company = Company::create($companyAttributes);
 $actors = [];
-foreach (['requester','director','finance_staff','maker','general_manager','accountant'] as $role) {
-    $user = User::factory()->create(['email'=>$role.'@example.test','password'=>Illuminate\Support\Facades\Hash::make(getenv('AC05_LOGIN_PASSWORD'))]);
+$users = ['requester'=>'requester','director'=>'director','finance_staff'=>'finance_staff','maker'=>'maker','general_manager'=>'general_manager','accountant'=>'accountant'];
+if ($browser) $users['settlement_director'] = 'director';
+foreach ($users as $login=>$role) {
+    $user = User::factory()->create(['name'=>'Test '.$login,'email'=>$login.'@example.test','password'=>Illuminate\Support\Facades\Hash::make(getenv('AC05_LOGIN_PASSWORD'))]);
     $user->companies()->attach($company->id, ['is_default'=>true]);
-    $assigned = Role::create(['code'=>'PPL_'.strtoupper($role),'name'=>$role]);
+    $assigned = Role::firstOrCreate(['code'=>'PPL_'.strtoupper($role)], ['name'=>$role]);
+    if ($browser) {
+        $panel = \App\Modules\Platform\Models\Permission::firstOrCreate(['code'=>'erp.panel.access'], ['resource'=>'erp.panel','action'=>'access']);
+        $assigned->permissions()->syncWithoutDetaching([$panel->id]);
+    }
     $user->platformRoles()->attach($assigned->id,['company_id'=>$company->id]);
     $actors[$role] = ['id'=>(string) $user->id,'name'=>$user->name,'email'=>$user->email,'department'=>'','company_id'=>$company->id,'roles'=>[$role]];
 }
@@ -90,6 +117,7 @@ $post('2025-12-31','111003','500.00');
 $source = $post('2026-01-01','610001','200.50');
 $bill = DB::table('purchase_bills')->insertGetId(['bill_number'=>'AC05-HTTP-AP','bill_date'=>'2026-01-01','vendor_name'=>'Disposable supplier','credit_account'=>'211001','grand_total'=>'200.50','journal_id'=>$source->getKey(),'payment_status'=>'UNPAID']);
 DB::table('ppl_financial_contexts')->insert(['company_id'=>$company->id,'settings'=>json_encode(['version'=>1,'accounts'=>[['id'=>'idr3','name'=>'Disposable bank','number'=>'TEST','currency'=>'IDR','payment'=>true,'opening'=>'500.00','asOf'=>'2026-01-01']],'erp_cutoff'=>'2026-01-01','receipts'=>[],'cash'=>['opening'=>null,'asOf'=>null],'cashReceipts'=>[]],JSON_THROW_ON_ERROR)]);
+if ($browser) exit;
 $created = app(App\Modules\PaymentPlan\Services\BankRequestStore::class)->create(['id'=>$id,'payee'=>'Fixture','subject'=>['AP','AP','AP'],'purpose'=>['AP','AP','AP'],'amount'=>'100.25','recipientBank'=>'Fixture','recipientAccount'=>'TEST','due'=>'2026-10-27','purchaseBillId'=>$bill],$actors['requester']);
 $payload = $created['request'];
 // Synthetic attachment prerequisites only; this is not a storage acceptance test.

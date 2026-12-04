@@ -157,7 +157,7 @@
                     <img src="{{ asset('storage/' . $company->logo) }}" alt="{{ __('erp.logo_alt') }}" style="position: absolute; left: 0; top: 0; height: 70px; width: auto; max-width: 200px; object-fit: contain;">
                 @endif
                 <div style="text-align: center; width: 100%;">
-                    <h4 style="margin: 0 0 4px 0; font-weight: 800; color: #4f46e5; text-transform: uppercase;">{{ $company?->company_name ?? 'BBW' }}</h4>
+                    <h4 style="margin: 0 0 4px 0; font-weight: 800; color: #4f46e5;">{{ $company?->company_name ?? config('app.name') }}</h4>
                     <h5 style="margin: 0 0 4px 0; font-weight: 800; color: #0f172a; letter-spacing: 0.5px;">{{ __('erp.profit_loss_report_title') }} ({{ \App\Support\ReportInterval::label($interval) }})</h5>
                     <p style="margin: 0; color: #64748b; font-size: 0.85rem; font-weight: 500;">{{ __('erp.period_colon') }} <span class="text-primary fw-bold">{{ \App\Support\ReportInterval::rangeLabel($interval, $year, $month) }}</span></p>
                     @if(isset($lastSync) && $lastSync)
@@ -328,7 +328,7 @@
                     <img src="{{ asset('storage/' . $company->logo) }}" alt="{{ __('erp.logo_alt') }}" style="position: absolute; left: 0; top: 0; height: 70px; width: auto; max-width: 200px; object-fit: contain;">
                 @endif
                 <div style="text-align: center; width: 100%;">
-                    <h4 style="margin: 0 0 4px 0; font-weight: 800; color: #4f46e5; text-transform: uppercase;">{{ $company?->company_name ?? 'BBW' }}</h4>
+                    <h4 style="margin: 0 0 4px 0; font-weight: 800; color: #4f46e5;">{{ $company?->company_name ?? config('app.name') }}</h4>
                     <h5 style="margin: 0 0 4px 0; font-weight: 800; color: #0f172a; letter-spacing: 0.5px;">{{ __('erp.period_profit_loss_report_caps') }}</h5>
                     <p style="margin: 0; color: #64748b; font-size: 0.85rem; font-weight: 500;">{{ __('erp.period_colon') }} <span class="text-primary fw-bold">{{ date('d M Y', strtotime($startDate)) }} s/d {{ date('d M Y', strtotime($endDate)) }}</span></p>
                     @if(isset($lastSync) && $lastSync)

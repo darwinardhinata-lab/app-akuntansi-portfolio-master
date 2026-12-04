@@ -53,6 +53,15 @@ class PaymentPlanController extends Controller
 
     public function index(Request $request)
     {
+        if (\App\Modules\PaymentPlan\Http\Controllers\WorkflowController::isPrimary()) {
+            return app(\App\Modules\PaymentPlan\Http\Controllers\WorkflowController::class)->workspace($request);
+        }
+
+        return $this->legacyIndex($request);
+    }
+
+    public function legacyIndex(Request $request)
+    {
         $search = $request->input('search');
         $start_date = $request->input('start_date');
         $end_date = $request->input('end_date');

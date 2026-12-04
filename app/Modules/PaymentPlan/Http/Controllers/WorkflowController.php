@@ -11,12 +11,37 @@ use Illuminate\Http\Request;
 
 final class WorkflowController extends Controller
 {
+    public static function isPrimary(): bool
+    {
+        return config('payment_plan_v33.primary_navigation') && config('payment_plan_v33.enabled')
+            && config('payment_plan_v33.bank_workflow');
+    }
+
     public function workspace(Request $request)
     {
-        app(ErpActor::class)->resolve($request);
+        $actor = app(ErpActor::class)->resolve($request);
         abort_unless(config('payment_plan_v33.bank_workflow'), 404);
+        if (self::isPrimary()) {
+            if (!$request->routeIs('payment.index')) {
+                return redirect()->route('payment.index');
+            }
+
+            return response()->view('payment_plan.workspace', ['actor' => $actor, 'endpoints' => self::workspaceEndpoints()])
+                ->header('Cache-Control', 'private, no-store');
+        }
+
         abort_unless(\App\Filament\Pages\BankPayments::canAccess(), 403);
         return redirect()->to(\App\Filament\Pages\BankPayments::getUrl(panel: 'erp'));
+    }
+
+    public static function workspaceEndpoints(): array
+    {
+        return [
+            'data' => route('payment-plan-v33.data'), 'request' => route('payment-plan-v33.request'),
+            'action' => route('payment-plan-v33.action'), 'attachment' => route('payment-plan-v33.attachment'),
+            'download' => url('/payment-plan/api/attachment'), 'purchaseBills' => route('payment-plan-v33.purchase-bills'),
+            'print' => url('/payment-plan/bank'),
+        ];
     }
 
     public function data(Request $request)

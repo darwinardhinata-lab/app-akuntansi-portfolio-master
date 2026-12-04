@@ -1,0 +1,31 @@
+# R1 — jalur percepatan menuju operasional, 2 Desember 2026
+
+Baseline remote: `e139797dacd8c90b8779cbaca62f938339039d44` (PR #38 merged). Scope operasional pertama tetap Finance R1: single-company MGI, jasa langsung IDR dan AP parsial. Scope ERP yang lebih luas tetap mengikuti master plan. Status: **F03 IN_PROGRESS; produksi NO-GO**.
+
+| Jalur paralel | Bukti sekarang | Syarat berikutnya |
+| --- | --- | --- |
+| Engineering — shipment dan writer | #38: MariaDB 6/162 dengan race rollback, stok manual tetap, hold tetap; 15/139 pada regresi terfokus lintas shipment, legacy sync yang dinonaktifkan, dan posting recovery. | Buktikan kompatibilitas sync legacy bila memang dibutuhkan untuk R1; jangan nyalakan untuk mencoba. Lanjutkan audit purchase return hanya dengan mapping yang dapat dibuktikan; mapping historis/tumpang tindih tidak tercakup. |
+| Engineering — storage dan browser | AC07 storage privat lokal: 1/32 PASS. Harness browser Edge loopback: 4/4 PASS, termasuk kegagalan yang diharapkan untuk data/akses yang tidak cocok; bukan browser aplikasi staging atau Finance UAT. | Jalankan pada target terisolasi yang ditetapkan Ops dengan akun uji, fixture baru, dan persetujuan. Verifikasi role, 360/390/768 px, desktop, cetak, dan object privat. |
+| Engineering — posting recovery | AC05 HTTP partial AP MariaDB disposable: 2/2 skenario process-loss lulus. Retry mengembalikan HTTP 200 dengan satu jurnal; perubahan amount ditolak dengan 409. DB dan storage disposable terhapus. | Gunakan sebagai bukti teknis AC05 pada baseline ini; bukan bukti restore Ops atau UAT Finance. |
+| Accounting — saldo awal | Keputusan belum tercatat; tidak ada patch. | Catat approver, tanggal efektif, horizon tanggal dan aturan pengecualian. Baru implementasikan dan uji negatif D+1, tepat nol, dan dana pengganti sah. |
+| Ops/DBA — restore dan rollout | Ada runbook dan bukti dry-run teknis untuk attachment; belum ada bukti restore operasional DB+objects pada target yang disetujui. | Pilih target UAT disposable terpisah, verifikasi backup/restore dan tie-out GL/AP/bank/object hashes. Catat SHA, fixture, pemilik rollback dan kriteria stop sebelum meminta izin aktivasi. |
+
+## Shipment legacy dan sequencing
+
+- `platform.legacy_sync_enabled` default OFF. Jangan mengubah flag. Bila diperlukan untuk R1, uji di disposable bahwa invoice dengan mutasi tertaut tidak kehilangan detail atau penanda sumber, tabrakan tidak mengubah stok/GL, dan invoice lain tetap terproses. Source review: `ProcessPendingInvTempJob` mengganti detail invoice; FK `RESTRICT` akan menolak penghapusan detail yang masih tertaut. Seluruh chunk dapat gagal dan tetap pending. Jangan melonggarkan FK atau menebak ownership untuk menghindari kegagalan itu.
+- Shipment lama tanpa bukti mutasi masuk review manual Gudang/Accounting. Tidak ada backfill berdasarkan referensi/deskripsi dan tidak ada koreksi histori yang diotorisasi.
+- Untuk target yang sudah diotorisasi, jadwalkan migrasi provenance sebelum kode #38 memproses shipment; verifikasi kolom, unique key dan FK tanpa backfill. Setelah shipment baru menyimpan tautan, `down()` menghapus bukti tersebut dan bukan rollback operasional default. DBA harus memilih prosedur preservasi bukti/restore sebelum aktivasi.
+
+## Checkpoint sebelum operasional
+
+Gabungkan bukti sesuai master plan R1-AC01–AC10: acceptance Finance end-to-end, coverage writer/race/recovery, permission, browser/mobile/cetak, storage privat, dan restore dengan kontrol total. Finance, Accounting dan Ops/DBA menandatangani cakupan dan rollback. Merge code bukan persetujuan deploy, migrasi, atau posting. Staging `:8090`, DB utama, histori dan fixture `8912`/`8913` tidak dipakai pekerjaan ini.
+
+Bukti lokal: `D:/ERP-Recovery/m1-r1-readiness-20261202-regression.log`, `D:/ERP-Recovery/m1-r1-readiness-20261202-storage-final.md`, `D:/ERP-Recovery/m1-r1-readiness-20261202-browser-final.log`, `D:/ERP-Recovery/m1-r1-ac05-20261202/manifest.json`.
+
+## Satu menu Payment Plan — inkremen bank
+
+- **Source ERP:** dengan `PAYMENT_PLAN_V33_PRIMARY_NAVIGATION`, `PAYMENT_PLAN_V33_ENABLED` dan `PAYMENT_PLAN_V33_BANK_WORKFLOW` aktif, menu Payment Plan desktop/mobile tetap menuju `/payment-plan`, yang merender workspace di layout ERP tanpa membutuhkan izin panel. `ErpActor` tetap mewajibkan konteks perusahaan dan role Payment Plan. Flag default tidak berubah. `/payment-plan/bank` menjadi alias; entri lama di panel disembunyikan dan URL panel lama mengarah ke halaman utama untuk pengguna yang bisa mengaksesnya. Daftar legacy tetap tersedia di `/payment-plan/legacy`; ini bukan histori Owner v76.
+- **Tes:** `PaymentPlanPrimaryNavigationTest`, `PaymentPlanBankHttpTest`, dan `BankCreateRequestLocaleTest` melaporkan 6 tes / 304 asersi; mencakup role Payment Plan tanpa panel, penolakan pengguna tanpa role, dan redirect kompatibilitas. Run pertama tanpa `APP_KEY` gagal; ulang dengan key pengujian lokal. AC05 mode asli lulus dua skenario process-loss dan cleanup (`D:/ERP-Recovery/finance-r1-workspace-ac05-01/manifest.json`).
+- **Browser sintetis:** `D:/ERP-Recovery/finance-r1-workspace-browser-01/manifest.json` dan dua screenshot cetak. Edge membuka `/payment-plan` langsung dengan panel nonaktif. Jasa langsung IDR dan AP parsial sama-sama `posted`; retry memakai jurnal yang sama; 2 jurnal baru, 2 event pembayaran, 2 intent, 4 lampiran, residual AP `100.25`, saldo tersedia `349.75` dan debit belum diposting `0.00`. Database/storage run dihapus.
+- **Review loopback:** `http://127.0.0.1:8093/payment-plan`; tujuh akun login terverifikasi. Kredensial sintetis ada di `D:/ERP-Recovery/finance-r1-workspace-review-8093/review-login.txt`. Untuk menghentikan review, buat file kosong `D:/ERP-Recovery/finance-r1-workspace-review-8093/stop-review`. Harness menghentikan PHP/MariaDB miliknya, menghapus kredensial dan DB/storage sintetis, serta menulis hasil cleanup ke `manifest.json`. Jangan gunakan data asli.
+- **Belum parity v76:** posting sintetis ini masih memakai action ERP `post_external`, bukan antrean Akuntansi `preview` lalu `post`. Petty Cash/top-up, laporan mingguan, pendanaan/paket harian, histori Owner, impor, komentar, notifikasi, dan template cetak v76 belum dibuktikan dalam workspace terpadu. Tidak ada perubahan pada aplikasi harian atau izin aktivasi produksi.
