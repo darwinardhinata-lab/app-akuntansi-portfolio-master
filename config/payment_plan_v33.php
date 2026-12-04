@@ -8,6 +8,7 @@ return [
     'enabled' => env('PAYMENT_PLAN_V33_ENABLED', false),
     'posting' => env('PAYMENT_PLAN_V33_POSTING', false),
     'accounting_queue' => env('PAYMENT_PLAN_V33_ACCOUNTING_QUEUE', false),
+    'petty_drafts' => env('PAYMENT_PLAN_V33_PETTY_DRAFTS', false),
     'reservations' => env('PAYMENT_PLAN_V33_RESERVATIONS', false),
     // Explicit company-scoped Platform roles, never a legacy title or browser header.
     'role_codes' => [

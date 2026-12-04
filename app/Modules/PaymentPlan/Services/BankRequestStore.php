@@ -14,16 +14,21 @@ final class BankRequestStore
         if (!config('payment_plan_v33.enabled') || !config('payment_plan_v33.bank_workflow')) throw new RuleViolation('disabled', 404);
         if (!array_intersect($actor['roles'], ['requester', 'finance_staff', 'finance_manager'])) throw new RuleViolation('role_denied', 403);
         $data = Validator::make($input, [
+            'kind' => 'sometimes|in:bank,petty,petty_topup',
             'id' => 'required|uuid', 'payee' => 'required|string|max:150', 'subject' => 'required|array|size:3',
             'subject.*' => 'required|string|max:1000', 'purpose' => 'required|array|size:3', 'purpose.*' => 'required|string|max:1000',
-            'amount' => 'required|decimal:0,2|min:0.01|max:1000000000000', 'recipientBank' => 'required|string|max:100',
-            'recipientAccount' => 'required|string|max:100', 'due' => 'required|date_format:Y-m-d',
-            'purchaseBillId' => 'sometimes|integer|min:1',
+            'amount' => 'required|decimal:0,2|min:0.01|max:1000000000000', 'recipientBank' => 'required_unless:kind,petty|prohibited_if:kind,petty|string|max:100',
+            'recipientAccount' => 'required_unless:kind,petty|prohibited_if:kind,petty|string|max:100', 'due' => 'required|date_format:Y-m-d',
+            'purchaseBillId' => 'sometimes|prohibited_if:kind,petty,petty_topup|integer|min:1',
             // v33 cleanRequest parity: an R1 request has at most 50 accountable item rows.
-            'lines' => 'sometimes|array|min:1|max:50', 'lines.*.description' => 'required|array|size:3',
+            'lines' => 'required_if:kind,petty|array|min:1|max:50', 'lines.*.description' => 'required|array|size:3',
             'lines.*.description.*' => 'required|string|max:1000', 'lines.*.qty' => 'required|decimal:0,4|min:0.0001|max:1000000',
             'lines.*.unitPrice' => 'required|decimal:0,2|min:0.01|max:1000000000000',
         ])->validate();
+        $kind = $data['kind'] ?? 'bank';
+        unset($data['kind']);
+        if ($kind !== 'bank' && !config('payment_plan_v33.petty_drafts')) throw new RuleViolation('disabled', 404);
+        if ($kind === 'petty' && $actor['department'] === '') throw new RuleViolation('department_required');
         $lines = [];
         $total = '0.00';
         foreach ($data['lines'] ?? [] as $line) {
@@ -35,14 +40,15 @@ final class BankRequestStore
         }
         if ($lines && bccomp($total, (string) $data['amount'], 2) !== 0) throw new RuleViolation('line_total_mismatch');
         unset($data['lines']);
-        return DB::transaction(function () use ($data, $actor, $lines) {
+        return DB::transaction(function () use ($data, $actor, $lines, $kind) {
             (new BankPaymentControl())->lockContext($actor['company_id']);
             $existing = DB::table('ppl_requests')->where('id', $data['id'])->first();
             if ($existing) throw new RuleViolation('request_exists', 409);
             $date = now('Asia/Jakarta')->toDateString();
             $payload = $data + [
                 'doc' => 'PP-'.strtoupper(str_replace('-', '', $data['id'])), 'createdBy' => $actor['id'], 'createdName' => $actor['name'],
-                'department' => $actor['department'], 'currency' => 'IDR', 'route' => 'bank', 'category' => 'services', 'stage' => 'direct',
+                'department' => $actor['department'], 'currency' => 'IDR', 'route' => $kind === 'petty' ? 'petty' : 'bank',
+                'category' => $kind === 'petty_topup' ? 'petty_topup' : 'services', 'stage' => 'direct',
                 'requestDate' => $date, 'createdAt' => now()->toISOString(), 'status' => 'draft', 'attachments' => [], 'decisions' => [], 'history' => [],
                 'po' => '', 'invoice' => '', 'capex' => '', 'referenceTotal' => '0.00', 'priorPaid' => '0.00', 'advanceReference' => '', 'notes' => '', 'cycle' => '',
                 'lines' => [['id' => (string) Str::uuid(), 'description' => $data['subject'], 'qty' => 1, 'unitPrice' => $data['amount'], 'total' => $data['amount'], 'evidence' => '']],

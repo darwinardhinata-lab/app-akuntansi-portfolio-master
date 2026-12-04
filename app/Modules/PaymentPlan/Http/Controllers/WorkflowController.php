@@ -57,6 +57,10 @@ final class WorkflowController extends Controller
             $supported = in_array($payload['category'], ['services', 'raw_ap'], true)
                 && ($payload['category'] !== 'raw_ap' || config('payment_plan_v33.ap_allocations'));
             $actions = $supported && config('payment_plan_v33.bank_workflow') ? $domain->bankQueueActions($payload, $actor) : [];
+            if (($payload['route'] ?? null) === 'petty') {
+                $actions = config('payment_plan_v33.bank_workflow') && config('payment_plan_v33.petty_drafts')
+                    ? $domain->pettyQueueActions($payload, $actor) : [];
+            }
             $actions = array_values(array_filter($actions, fn ($action) =>
                 (!in_array($action, \App\Modules\PaymentPlan\Services\BankPaymentControl::ACTIONS, true) || config('payment_plan_v33.reservations'))
                 && ($action !== 'post_external' || config('payment_plan_v33.posting'))));

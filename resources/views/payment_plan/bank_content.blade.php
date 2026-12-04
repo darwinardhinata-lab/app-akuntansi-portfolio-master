@@ -25,6 +25,12 @@
     </section>
     <form id="newBankRequest" class="card card-body mb-3" hidden aria-labelledby="bankCreateHeading">
         <div class="bank-toolbar"><h2 id="bankCreateHeading" tabindex="-1">{{ __('bank_payment.new') }}</h2><button type="button" id="cancelBankCreate" class="btn">{{ __('bank_payment.back_inbox') }}</button></div>
+        @if(config('payment_plan_v33.petty_drafts'))
+        <label>{{ __('bank_payment.attachment') }}<select name="kind" class="form-select">
+            <option value="bank">{{ __('bank_payment.title') }}</option>
+            <option value="petty">Petty Cash</option><option value="petty_topup">Petty Cash · Top-up</option>
+        </select></label>
+        @endif
         <div class="input-group my-2">
             <input id="apSearch" class="form-control" aria-label="{{ __('bank_payment.search_ap') }}" placeholder="{{ __('bank_payment.search_ap') }}">
             <button id="searchAp" type="button" class="btn btn-outline-primary">{{ __('bank_payment.search_ap') }}</button>
@@ -253,9 +259,12 @@
   document.getElementById('apSearch').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();run(()=>loadAp(1));}};
   document.getElementById('previousAp').onclick=()=>run(()=>loadAp(Math.max(1,apPage-1)));
   document.getElementById('nextAp').onclick=()=>run(()=>loadAp(Math.min(apLastPage,apPage+1)));
- document.getElementById('newBankRequest').onsubmit=e=>{e.preventDefault();run(async()=>{const f=new FormData(e.target), body={id:createId};['payee','amount','recipientBank','recipientAccount','due'].forEach(k=>body[k]=f.get(k));if(f.get('purchaseBillId'))body.purchaseBillId=Number(f.get('purchaseBillId'));['subject','purpose'].forEach(k=>body[k]=['id','en','zh'].map(l=>f.get(k+'_'+l)));
+ const createForm=byId('newBankRequest');
+ function draftFields(){const kind=createForm.elements.kind?.value??'bank';for(const field of ['recipientBank','recipientAccount','purchaseBillId']){const input=createForm.elements[field];input.disabled=field==='purchaseBillId'?kind!=='bank':kind==='petty';input.closest('label').hidden=input.disabled;}}
+ if(createForm.elements.kind)createForm.elements.kind.onchange=draftFields;
+ document.getElementById('newBankRequest').onsubmit=e=>{e.preventDefault();run(async()=>{const f=new FormData(e.target), body={id:createId};['kind','payee','amount','recipientBank','recipientAccount','due'].forEach(k=>{if(f.has(k))body[k]=f.get(k);});if(f.get('purchaseBillId'))body.purchaseBillId=Number(f.get('purchaseBillId'));['subject','purpose'].forEach(k=>body[k]=['id','en','zh'].map(l=>f.get(k+'_'+l)));
  const lines=[...document.querySelectorAll('#bankLines fieldset')].map(row=>({description:['id','en','zh'].map(l=>row.querySelector('[data-line-description="'+l+'"]').value),qty:row.querySelector('[data-line-value="qty"]').value,unitPrice:row.querySelector('[data-line-value="unitPrice"]').value}));if(lines.length)body.lines=lines;
-  const row=await api(endpoints.request,body);createId=crypto.randomUUID();e.target.reset();document.getElementById('bankLines').replaceChildren();select(row,true);await refresh();});};
+  const row=await api(endpoints.request,body);createId=crypto.randomUUID();e.target.reset();draftFields();document.getElementById('bankLines').replaceChildren();select(row,true);await refresh();});};
  document.getElementById('bankAction').onsubmit=e=>{e.preventDefault();run(async()=>{const f=new FormData(e.target), action=f.get('action'), input={checked:f.has('checked'),reference:f.get('reference'),reason:f.get('reason')}; if(action==='prepare_settlement')['base','vat','withholding','fees','coa','sourceId'].forEach(k=>input[k]=f.get(k));if(action==='approve_settlement')input.revisedCeiling=f.has('revisedCeiling');if(action==='confirm_paid')input.paidDate=f.get('paidDate');const body={id:selected.request.id,version:selected.version,action,input}, signature=JSON.stringify(body);if(pendingAction?.signature!==signature)pendingAction={signature,key:crypto.randomUUID()};selected=await api(endpoints.action,{...body,mutationId:pendingAction.key});pendingAction=null;await refresh();});};
  document.getElementById('uploadBank').onclick=()=>run(async()=>{const form=document.getElementById('bankAction'),f=new FormData();f.set('id',selected.request.id);f.set('version',selected.version);f.set('kind',form.elements.kind.value);if(!form.elements.file.files[0])throw new Error('File required');f.set('file',form.elements.file.files[0]);selected=await api(endpoints.attachment,f);await refresh();});
   run(async()=>{await refresh();if(location.hash==='#bankFunds'&&!byId('openBankFunds').hidden)show('funds');await loadAp();});

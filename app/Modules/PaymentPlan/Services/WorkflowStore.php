@@ -33,6 +33,13 @@ final class WorkflowStore
             $payload = json_decode($row->payload, true, 512, JSON_THROW_ON_ERROR);
             $domain = new V33ApprovalDomain($this->clock);
             if (!$domain->canSee($actor, $payload)) throw new RuleViolation('forbidden', 403);
+            if (($payload['route'] === 'petty' || $payload['category'] === 'petty_topup') && !config('payment_plan_v33.petty_drafts')) {
+                throw new RuleViolation('disabled', 404);
+            }
+            if ($payload['category'] === 'petty_topup' || ($payload['route'] === 'petty' && !in_array($action, ['submit', 'ack_manager', 'ack_gm', 'return'], true))) {
+                throw new RuleViolation('cash_adapter_required', 409);
+            }
+            if ($payload['route'] === 'petty' && $action === 'submit' && $actor['id'] !== $payload['createdBy']) throw new RuleViolation('forbidden', 403);
             ksort($input);
             $hash = hash('sha256', json_encode([$id, $expectedVersion, $action, $input, $actor['id']], JSON_THROW_ON_ERROR));
             $event = DB::table('ppl_events')->where('company_id', $actor['company_id'])->where('mutation_id', $mutationId)->lockForUpdate()->first();
