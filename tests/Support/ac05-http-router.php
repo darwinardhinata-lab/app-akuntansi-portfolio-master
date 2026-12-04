@@ -16,6 +16,8 @@ if (getenv('R1_SYNTHETIC_BROWSER') === '1' && ($_SERVER['REMOTE_ADDR'] ?? null) 
 }
 require $root.'/vendor/autoload.php';
 $app = require $root.'/bootstrap/app.php';
+$testStorage = getenv('LARAVEL_STORAGE_PATH');
+if ($testStorage) $app->useStoragePath($testStorage);
 $kernel = $app->make(Kernel::class);
 $kernel->bootstrap();
 $request = Request::capture();

@@ -55,7 +55,7 @@
         <div class="bank-toolbar"><h2 id="bankInboxHeading" tabindex="-1">{{ __('bank_payment.inbox') }}</h2><div><button type="button" id="openBankCreate" class="btn btn-primary" hidden>{{ __('bank_payment.new') }}</button><button type="button" id="refreshBank" class="btn">{{ __('bank_payment.refresh') }}</button></div></div>
         <div class="bank-inbox-filters">
             <label>{{ __('bank_payment.inbox_search') }}<input type="search" id="bankInboxSearch" maxlength="200" aria-controls="bankRequests"></label>
-            <label>{{ __('bank_payment.inbox_scope') }}<select id="bankInbox" aria-controls="bankRequests"><option value="all">{{ __('bank_payment.all_visible') }}</option><option value="mine">{{ __('bank_payment.awaiting_me') }}</option></select></label>
+            <label>{{ __('bank_payment.inbox_scope') }}<select id="bankInbox" aria-controls="bankRequests"><option value="all">{{ __('bank_payment.all_visible') }}</option><option value="mine">{{ __('bank_payment.awaiting_me') }}</option>@if(config('payment_plan_v33.accounting_queue') && in_array('accountant', $actor['roles'], true))<option value="accounting">{{ __('bank_accounting.queue') }}</option>@endif</select></label>
             <label>{{ __('bank_payment.status') }}<select id="bankInboxStatus" aria-controls="bankRequests">
                 <option value="all">{{ __('bank_payment.inbox_all_statuses') }}</option>
                 @foreach (__('bank_payment.statuses') as $status => $statusLabel)
@@ -73,6 +73,12 @@
         <a id="printBank" class="btn btn-outline-secondary mb-2" target="_blank" rel="noopener">{{ __('bank_payment.print') }}</a>
         <details open><summary id="bankBasisHeading">{{ __('bank_payment.approved_basis') }}</summary><dl id="approvedBasis" class="bank-detail"></dl></details>
         <details><summary>{{ __('bank_payment.history') }}</summary><ol id="bankHistory"></ol></details>
+        <section id="bankAccounting" hidden>
+            <h2>{{ __('bank_accounting.queue') }}</h2>
+            <button type="button" id="previewBankJournal" class="btn">{{ __('bank_accounting.preview') }}</button>
+            <dl id="bankJournalPreview" class="bank-detail" aria-live="polite"></dl>
+            <button type="button" id="postBankJournal" class="btn btn-primary" hidden>{{ __('bank_accounting.post') }}</button>
+        </section>
         <fieldset id="bankActionFields"><legend>{{ __('bank_payment.action') }}</legend>
         <label>{{ __('bank_payment.action') }}<select name="action" class="form-select"></select></label>
         <label>{{ __('bank_payment.reference') }}<input name="reference" class="form-control" maxlength="500"></label>
@@ -118,6 +124,24 @@
  const amount=value=>new Intl.NumberFormat(document.documentElement.lang.replace('_','-'),{style:'currency',currency:'IDR',minimumFractionDigits:2}).format(value);
  function term(root,name,value){const item=document.createElement('div'),key=document.createElement('dt'),body=document.createElement('dd');key.textContent=name;body.textContent=value??'—';item.append(key,body);root.append(item);}
  const actionForm=byId('bankAction');
+ let journalPreview=null;
+ function clearJournalPreview(){journalPreview=null;byId('bankJournalPreview').replaceChildren();byId('postBankJournal').hidden=true;}
+ byId('previewBankJournal').onclick=()=>run(async()=>{
+   const {request:{id},version}=selected;clearJournalPreview();
+   const preview=await api(endpoints.accountingPayment,{action:'preview',id,version});
+   if(selected?.request.id!==id||selected?.version!==version)return;
+   journalPreview=preview;
+   const root=byId('bankJournalPreview');term(root,preview.doc,preview.date);
+   for(const line of preview.lines)term(root,ui.coa+' '+line.account_code,label('positions',line.position)+' · '+amount(line.amount));
+   byId('postBankJournal').hidden=false;
+ });
+ byId('postBankJournal').onclick=()=>run(async()=>{
+   if(!journalPreview)return;
+   const {id,version,token}=journalPreview;
+   const posted=await api(endpoints.accountingPayment,{action:'post',id,version,token});
+   if(selected?.request.id===id)select(posted);
+   await refresh();
+ });
  function actionFields(){const action=actionForm.elements.action.value;byId('settlementFields').hidden=action!=='prepare_settlement';for(const [field,actions] of Object.entries({reference:['mark_maker','release_gm','hold_bank','restart_after_no_debit','confirm_paid','post_external'],reason:['reject','prepare_settlement','hold_bank','restart_after_no_debit'],paidDate:['confirm_paid'],checked:['approve_request','prepare_settlement','approve_settlement','release_gm','hold_bank','restart_after_no_debit','confirm_paid','post_external'],revisedCeiling:['approve_settlement']})){const input=actionForm.elements[field];input.disabled=!actions.includes(action);input.closest('label').hidden=input.disabled;}}
  actionForm.elements.action.onchange=actionFields;
  document.getElementById('addBankLine').onclick=()=>{
@@ -136,6 +160,8 @@
  async function run(fn) { if(busy) return; busy=true; message.classList.remove('bank-error');message.textContent=ui.loading;byId('bankWorkspace').setAttribute('aria-busy','true'); try {await fn(); message.textContent=ui.success;} catch(e){message.classList.add('bank-error');message.textContent=ui.error+' '+e.message;} finally{busy=false;byId('bankWorkspace').setAttribute('aria-busy','false');} }
  function select(row, focus=false) {
    const p=row.request, form=actionForm;
+   if(journalPreview?.id!==p.id||journalPreview?.version!==row.version||!row.accountingReady)clearJournalPreview();
+   byId('bankAccounting').hidden=!row.accountingReady;
    if(selected?.request.id!==p.id || selected?.request.status!==p.status)form.reset();
    selected=row;
    const heading=document.getElementById('selectedBankDoc');heading.textContent=p.doc+' — '+label('statuses',p.status)+' — '+amount(p.amount);
@@ -179,9 +205,10 @@
    const status=byId('bankInboxStatus').value;
    const awaitingMe=byId('bankInbox').value==='mine';
    byId('bankQueueHeading').hidden=!awaitingMe;
-   const visible=inboxRows.filter(({request:p,actions})=>
+   const visible=inboxRows.filter(({request:p,actions,accountingReady})=>
      (status==='all'||p.status===status)
-     &&(!awaitingMe||actions.length>0)
+     &&(!awaitingMe||actions.length>0||accountingReady)
+     &&(byId('bankInbox').value!=='accounting'||accountingReady)
      &&(!query||[p.doc,p.payee,p.subject,p.purpose].flat().some(value=>inboxSearchText(value).includes(query)))
    );
    list.replaceChildren();

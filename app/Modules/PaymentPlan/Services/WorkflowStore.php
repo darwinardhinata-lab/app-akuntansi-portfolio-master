@@ -14,7 +14,7 @@ final class WorkflowStore
     {
     }
 
-    public function action(string $id, int $expectedVersion, string $mutationId, string $action, array $input, array $actor): array
+    public function action(string $id, int $expectedVersion, string $mutationId, string $action, array $input, array $actor, ?Closure $verify = null): array
     {
         if (!config('payment_plan_v33.enabled', false)) throw new RuleViolation('disabled', 404);
         // Fail closed until shared residual, bank, cash and report locks are implemented.
@@ -24,7 +24,7 @@ final class WorkflowStore
             throw new RuleViolation('financial_adapter_required', 409);
         }
         if ($mutationId === '' || strlen($mutationId) > 100) throw new RuleViolation('invalid_mutation');
-        return DB::transaction(function () use ($id, $expectedVersion, $mutationId, $action, $input, $actor, $financial) {
+        return DB::transaction(function () use ($id, $expectedVersion, $mutationId, $action, $input, $actor, $financial, $verify) {
             // Global company fence precedes request locks for every enabled bank mutation.
             $control = new BankPaymentControl();
             $settings = config('payment_plan_v33.bank_workflow', false) ? $control->lockContext($actor['company_id'], $action !== 'post_external') : [];
@@ -41,6 +41,7 @@ final class WorkflowStore
                 return json_decode($event->result, true, 512, JSON_THROW_ON_ERROR);
             }
             if ($row->version !== $expectedVersion) throw new RuleViolation('stale_version', 409);
+            if ($verify) $verify($payload, $expectedVersion);
             if ($action === 'return' && DB::table('ppl_reservations')->where('request_id', $id)->where('status', 'active')->exists()) {
                 throw new RuleViolation('verified_no_debit_required', 409);
             }

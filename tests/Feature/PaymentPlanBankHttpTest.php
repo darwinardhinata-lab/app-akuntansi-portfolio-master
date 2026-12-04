@@ -178,7 +178,30 @@ class PaymentPlanBankHttpTest extends TestCase
         DB::table('company_coa_mappings')->where('semantic_key', 'ppl.bank.idr3')->update(['active' => false]);
         $this->assertDatabaseHas('ppl_requests', ['id' => $id, 'status' => 'paid', 'version' => $version]);
         $this->assertDatabaseCount('journal_headers', $baselineJournals);
-        $result = $action('acc', 'post_external', ['checked' => true, 'reference' => 'ERP']);
+        config(['payment_plan_v33.accounting_queue' => true]);
+        $preview = ['action' => 'preview', 'id' => $id, 'version' => $version];
+        $endpoint = route('payment-plan-v33.accounting-payment');
+        $this->actingAs($users['fs'])->postJson($endpoint, $preview)->assertForbidden();
+        $this->actingAs($users['acc'])->postJson(route('payment-plan-v33.action'), [
+            'action' => 'post_external', 'id' => $id, 'version' => $version, 'mutationId' => 'direct-bypass', 'input' => [],
+        ])->assertConflict()->assertJsonPath('error', 'ac_use_payment_flow');
+        $this->postJson($endpoint, array_replace($preview, ['version' => $version - 1]))->assertConflict()->assertJsonPath('error', 'stale_version');
+        $basis = $this->postJson($endpoint, $preview)->assertOk()->assertJsonCount(2, 'lines')->json();
+        $this->assertDatabaseCount('journal_headers', $baselineJournals);
+        $this->assertDatabaseHas('ppl_requests', ['id' => $id, 'status' => 'paid', 'version' => $version]);
+        $post = array_replace($preview, ['action' => 'post', 'token' => $basis['token']]);
+        config(['platform.period_lifecycle_preview_enabled' => true]);
+        $month = substr($basis['date'], 0, 7);
+        DB::table('accounting_periods')->insert(['month' => $month, 'closed' => true]);
+        $this->postJson($endpoint, $post)->assertConflict()->assertJsonPath('error', 'accounting_period_closed');
+        $this->postJson($endpoint, $preview)->assertConflict()->assertJsonPath('error', 'accounting_period_closed');
+        $this->assertDatabaseCount('journal_headers', $baselineJournals);
+        DB::table('accounting_periods')->where('month', $month)->update(['closed' => false]);
+        $this->postJson($endpoint, array_replace($post, ['token' => str_repeat('0', 64)]))->assertConflict()->assertJsonPath('error', 'ac_source_changed');
+        $this->actingAs($users['fs'])->postJson($endpoint, $post)->assertForbidden();
+        $result = $this->actingAs($users['acc'])->postJson($endpoint, $post)->assertOk()->json();
+        $this->postJson($endpoint, $post)->assertOk()->assertExactJson($result);
+        $version = $result['version'];
         DB::table('company_coa_mappings')->where('semantic_key', 'ppl.bank.idr3')->update(['active' => true]);
         $this->assertSame('posted', $result['request']['status']);
         if (getenv('R1_UI_CAPTURE') && !$ap) {
