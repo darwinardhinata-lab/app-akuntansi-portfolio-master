@@ -143,7 +143,7 @@ class ReportPeriodController extends Controller
         ]);
 
         try {
-            $filePath = $request->file('file_excel')->getRealPath();
+            $file = $request->file('file_excel');
 
             $import = match ($period->report_type) {
                 ReportPeriod::TYPE_PEMASUKAN, ReportPeriod::TYPE_PENGELUARAN => new DokumenPabeanImport($period),
@@ -153,10 +153,10 @@ class ReportPeriodController extends Controller
                 default => throw new \RuntimeException('Tipe laporan tidak didukung untuk import.'),
             };
 
-            \Illuminate\Support\Facades\DB::transaction(function () use ($period, $import, $filePath) {
+            \Illuminate\Support\Facades\DB::transaction(function () use ($period, $import, $file) {
                 // Hold the same header lock as sync/finalize until imported rows are saved.
                 \App\Modules\CustomsReports\Support\ManualReportImport::protect($period);
-                Excel::import($import, $filePath);
+                Excel::import($import, $file);
             });
 
             $message = "{$import->getSuccessCount()} baris berhasil di-import.";
