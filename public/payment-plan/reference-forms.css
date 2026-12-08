@@ -1,0 +1,199 @@
+/* Source geometry: Application Report Form and Form Settlement MGI.xlsx B1:N16.
+   Compact inline multilingual labels preserve the reference's original row proportions. */
+.printsheet.reference-request,.printsheet.reference-settlement{font-family:"SimSun","Songti SC","Noto Serif CJK SC","Times New Roman",serif;color:#000;background:white;padding:0;border:0;border-radius:0;box-sizing:border-box}
+/* Application Report Form. The row heights and anchors follow the supplied printout. */
+.printsheet.reference-request{width:182.5mm;max-width:none;margin:0 0 20px;font-family:"Times New Roman","Liberation Serif","SimSun","Noto Serif CJK SC",serif;font-size:10pt;line-height:1.2}
+.reference-request header{height:7.9mm;box-sizing:border-box;text-align:center;padding-top:1.8mm}
+.reference-request header h2{margin:0;font:400 10pt/1.2 "Times New Roman","Liberation Serif","SimSun","Noto Serif CJK SC",serif;color:#000;transform:translateX(-1.25mm)}
+.printsheet .request-reference-grid{border-collapse:collapse;table-layout:fixed;width:182.5mm;min-width:0;border:0;margin:0}
+.printsheet .request-reference-grid td{border:.2mm solid #000;padding:2.5mm 2mm .6mm;white-space:normal;overflow-wrap:anywhere;color:#000;background:#fff;font-weight:400;line-height:1.2;font-size:10pt;vertical-align:top}
+.printsheet .request-department-row{height:33.3mm;text-align:center}
+.request-department-row td>span{display:block}
+.request-department-row td>span+span{margin-top:4.1mm}
+.printsheet .request-department-row td:last-child{text-align:left}
+.request-header-date span{display:block}
+.request-header-date span+span{margin-top:4.1mm}
+.printsheet .request-subject-row{height:16.5mm;text-align:center}
+.request-subject-row td div+div{margin-top:4.1mm}
+.printsheet .request-reference-grid .request-body-cell{padding:.5mm 2mm 0}
+.reference-request-body{min-height:153.1mm;display:flex;flex-direction:column}
+.reference-request-body .request-content p{margin:0;line-height:1.56}
+.request-content mark{color:#000;background:#ff0;font-weight:700;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+.reference-requester{margin-top:auto;padding:.6mm 0 .55mm 1.6mm;display:grid;grid-template-columns:88.5mm minmax(0,1fr);align-items:end;overflow-wrap:anywhere}
+.printsheet .reference-requester strong{display:inline}
+.reference-requester .reference-date,.request-form-signature-footer .reference-date{white-space:nowrap}
+.request-continuation{font-size:8pt;margin-bottom:1mm}
+.request-inline-images{display:grid;grid-template-columns:minmax(0,114mm) minmax(0,61.6mm);gap:2mm;min-height:0;align-content:start}
+.request-inline-images.single{grid-template-columns:minmax(0,114mm)}
+.request-inline-images figure{min-width:0;margin:0;break-inside:avoid}
+.request-inline-images img{display:block;width:100%;height:123mm;object-fit:contain;object-position:left top}
+.request-inline-images figure+figure img{height:61mm;margin-top:3.6mm}
+.request-form-approvals{width:182.5mm;box-sizing:border-box;margin-top:-.1mm}
+.request-form-signature{box-sizing:border-box;border:.2mm solid #000;border-top:0;padding:1.2mm 2mm .45mm;display:flex;flex-direction:column;min-height:27.7mm;overflow-wrap:anywhere}
+.request-form-director{min-height:21.7mm}
+.request-form-signature-label{margin:1.5mm 0 0 84.7mm}
+.request-form-director .request-form-signature-label{margin:6.2mm 0 0 86.4mm}
+.request-form-signature-footer{margin-top:auto;padding-top:1mm;display:grid;align-items:end;grid-template-columns:40.2mm 49.7mm minmax(0,1fr)}
+.request-form-director .request-form-signature-footer{grid-template-columns:89.9mm minmax(0,1fr)}
+.printsheet .settlement-reference-grid{border-collapse:collapse;table-layout:fixed;width:100%;min-width:0;border:0;margin:0}
+.printsheet.reference-settlement{width:282.56mm;max-width:none;margin:0 0 20px}
+.printsheet .settlement-reference-grid td{border:.15mm solid #000;padding:0;position:relative;color:#000;background:#fff;vertical-align:middle;text-align:center;font-size:9.2pt;line-height:1.25;white-space:normal;overflow-wrap:anywhere}
+.printsheet .settlement-reference-grid .reference-cell{position:absolute;inset:.6mm;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0}
+.printsheet .settlement-reference-grid .reference-label{font-size:9.2pt;line-height:1.25;font-weight:400}
+.printsheet .settlement-reference-grid .reference-label span{display:inline}
+.printsheet .settlement-reference-grid tr:nth-child(-n+4) td{border:0}
+.printsheet .settlement-reference-grid .reference-logo .company-logo{width:38mm;height:auto;max-height:none;margin:auto}
+.printsheet .settlement-reference-grid .reference-company,.printsheet .settlement-reference-grid .reference-title{font-size:13.9pt;text-align:left}
+.printsheet .settlement-reference-grid .reference-company .reference-cell,.printsheet .settlement-reference-grid .reference-title .reference-cell{align-items:flex-start;padding-left:0}
+.printsheet .settlement-reference-grid .reference-number{font-size:7.7pt}
+.printsheet .settlement-reference-grid .reference-number .reference-cell{align-items:flex-end}
+.printsheet .settlement-reference-grid .reference-summary-title .reference-label{font-size:13.9pt;font-weight:700}
+.printsheet .settlement-reference-grid .reference-summary .reference-cell{align-items:flex-start}
+.printsheet .settlement-reference-grid .reference-summary .t{display:block;font-size:12.3pt;line-height:1.35;gap:0;color:#000;background:transparent}
+.printsheet .settlement-reference-grid .reference-summary .t small{display:inline;font-size:10.5pt;line-height:1.35;opacity:1;color:#000}
+.printsheet .settlement-reference-grid .reference-summary .t small:before{content:' / '}
+.printsheet .settlement-reference-grid .reference-amount{font-size:9.2pt}
+.printsheet .settlement-reference-grid .reference-total{font-size:15.4pt;font-weight:700}
+.printsheet .settlement-reference-grid .reference-bank{font-size:16.9pt}
+.printsheet .settlement-reference-grid tr:nth-child(n+10) td:first-child .reference-label{font-size:7.7pt;line-height:1.3}
+.printsheet .settlement-reference-grid .approval-label .reference-label{font-size:9.2pt;line-height:1.35}
+.printsheet .settlement-reference-grid .approval-value{font-size:9.2pt}
+.approval-value strong,.approval-value small,.approval-records strong,.approval-records small{display:block;color:#000;line-height:1.3;overflow-wrap:anywhere}
+.printsheet .settlement-reference-grid .approval-value small{font-size:7pt;margin-top:1mm;color:#000}
+.printsheet .settlement-reference-grid .reference-version{border:0;font-size:7.7pt;line-height:1.25}
+.printsheet .settlement-reference-grid .reference-version .reference-cell{inset:0}
+.printsheet .settlement-reference-grid .reference-choice{display:block;text-align:center;line-height:1.25}
+.printsheet .settlement-reference-grid .reference-choice .reference-label{font-size:6.9pt;line-height:1.2}
+.printsheet .settlement-reference-grid tr:nth-child(n+13) td{font-size:6.9pt}
+.printsheet .settlement-reference-grid tr:nth-child(n+14) td:nth-child(6) .reference-label{font-size:6.9pt}
+.printsheet .settlement-reference-grid .reference-value{font-size:6.8pt;line-height:1.3}
+.printsheet .settlement-reference-grid .reference-attachments .reference-label{font-size:5.5pt;line-height:1.1}
+.reference-annex .full-description{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;margin-bottom:5mm}
+.reference-annex td,.reference-annex th{overflow-wrap:anywhere;white-space:normal}
+.reference-annex tr{break-inside:avoid}
+.reference-annex .approval-records td{width:50%;vertical-align:top}
+@page supporting-landscape{size:A4 landscape;margin:10mm}
+@page reference-request{size:A4 portrait;margin:15mm 12.5mm 15mm 15mm}
+@page reference-settlement{size:A4 landscape;margin:10mm 0 5mm 10mm}
+@media screen{
+ .printsheet.reference-request,.printsheet.reference-settlement{width:100%;max-width:100%;overflow-x:auto;box-shadow:0 0 0 1px #ccc}
+ .reference-request header,.printsheet .request-reference-grid,.request-form-approvals{width:182.5mm;min-width:182.5mm}
+ .printsheet .settlement-reference-grid{width:282.56mm;min-width:282.56mm}
+}
+/* Measure at paper width while the print area is hidden from view. */
+#printArea.measure-request-print{display:block;position:absolute;visibility:hidden;width:182.5mm;pointer-events:none}
+#printArea.measure-request-print .reference-request{width:182.5mm;max-width:none;overflow:visible}
+@media print{
+ .printsheet.reference-request{page:reference-request;width:182.5mm;margin:0;padding:0;border:0;overflow:visible;break-inside:avoid;zoom:var(--request-print-zoom,1)}
+ .printsheet.reference-settlement{page:reference-settlement;width:282.56mm;margin:0;padding:0;border:0;overflow:visible;break-inside:avoid}
+ .printsheet.reference-annex,.printsheet.attachmentappendix{page:supporting-landscape;width:277mm;max-width:none;break-before:page}
+ .printsheet .request-reference-grid tr,.printsheet .settlement-reference-grid tr{break-inside:avoid}
+ .printsheet .settlement-reference-grid .reference-logo .company-logo{width:38mm;max-height:none}
+}
+
+.printsheet .settlement-reference-grid .reference-cell>*{flex-shrink:0}
+.printsheet .settlement-reference-grid .approval-value .reference-label{font-size:7pt;line-height:1.2}
+
+/* Place the original merged-cell grid at measured coordinates, with no table auto-sizing. */
+.printsheet .settlement-reference-grid{display:block;position:relative;height:193.1mm}
+.printsheet .settlement-reference-grid colgroup{display:none}
+.printsheet .settlement-reference-grid tbody,.printsheet .settlement-reference-grid tr{display:block;position:static;height:0;margin:0;padding:0;border:0}
+.printsheet .settlement-reference-grid td{display:block;position:absolute;box-sizing:border-box}
+.printsheet .settlement-reference-grid .reference-cell{box-sizing:border-box}
+.printsheet .settlement-reference-grid .reference-label span{white-space:nowrap}
+@media screen{.printbar{flex-wrap:wrap;gap:12px}.printbar .btn{margin-left:0}.supporting-preview{margin-top:24px;border:1px solid #c3d1c8;border-radius:8px;padding:16px;background:#fff}.supporting-preview>summary{cursor:pointer;font-weight:600;line-height:1.6;color:#203c2d}.supporting-preview .printsheet{margin-top:20px}}
+@media print{.printsheet.reference-annex:first-child,.printsheet.attachmentappendix:first-child{break-before:auto;margin-top:0}}
+
+/* Supporting details retain the source Excel header, merged cells and approval boxes. */
+.printsheet.reference-supporting .reference-support-caption{font-size:6.5pt;text-align:right}
+.printsheet.reference-supporting .reference-support-caption .reference-cell{align-items:flex-end}
+.printsheet .settlement-reference-grid .supporting-summary-text{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.3pt;line-height:1.25;width:100%;text-align:left}
+.printsheet .settlement-reference-grid .reference-summary-secondary .supporting-summary-text{font-size:8.5pt;line-height:1.2}
+
+/* Handwritten signatures get physical blank space; system names/dates stay beneath it. */
+.paper-signature{display:flex;flex-direction:column;width:100%;text-align:left;line-height:1.15;min-width:0}
+.paper-signature-note{flex:0 0 auto;font-size:6.5pt;line-height:1.15;margin-bottom:.5mm}
+.hand-signature-space{flex:1 0 16mm;min-height:16mm;border-bottom:.15mm solid #444;margin:0 .5mm}
+.signature-identity{flex:0 0 auto;padding-top:1mm;min-width:0;text-align:left}
+.signature-identity strong{display:block;font-size:8pt;line-height:1.2;font-weight:600;color:#000;overflow-wrap:anywhere}
+.signature-identity small{display:block;font-size:6.5pt;line-height:1.2;color:#000;overflow-wrap:anywhere}
+.printsheet .settlement-reference-grid .approval-value .reference-cell{inset:1mm;align-items:stretch;justify-content:stretch}
+.printsheet .settlement-reference-grid .approval-value .reference-cell>.paper-signature{flex:1 1 auto;height:100%}
+.printsheet .settlement-reference-grid .approval-value .reference-label{font-size:6.5pt;line-height:1.15}
+.printsheet .settlement-reference-grid .approval-value small{font-size:6.5pt;line-height:1.2;margin-top:.5mm}
+.printsheet .settlement-reference-grid .approval-label .reference-cell{align-items:flex-start;padding:0 1mm;text-align:left}
+.printsheet .settlement-reference-grid .approval-label .reference-label{width:100%;text-align:left;font-size:8.5pt;line-height:1.3}
+.printsheet .settlement-reference-grid .reference-bank .reference-cell{align-items:flex-start;padding-left:2mm;text-align:left}
+.printsheet .settlement-reference-grid .reference-amount .reference-cell,.printsheet .settlement-reference-grid .reference-total .reference-cell{align-items:flex-end;padding-right:2mm;text-align:right;font-variant-numeric:tabular-nums}
+.printsheet .settlement-reference-grid td[data-excel-column="L"]:not(.reference-company):not(.reference-title) .reference-cell{align-items:flex-start;text-align:left;padding-left:1mm}
+.printsheet .settlement-reference-grid tr:nth-child(n+9) td[data-excel-column="B"] .reference-cell{align-items:flex-start;text-align:left;padding-left:1mm}
+.printsheet .settlement-reference-grid .reference-choice{text-align:left;width:100%}
+.printsheet .settlement-reference-grid tr:nth-child(n+14) td:not(.approval-value):not(.reference-version) .reference-cell{align-items:flex-start;text-align:left;padding-left:.8mm}
+.printsheet .settlement-reference-grid .approval-value .paper-signature-note .reference-label{font-size:6pt;line-height:1.1}
+/* The settlement grid positions signatures within its fixed-size cells. */
+.settlement-reference-grid .paper-signature{position:absolute;inset:0;display:block;width:auto;height:auto}
+.settlement-reference-grid .paper-signature-note{position:absolute;top:0;left:0;right:0;height:3mm;margin:0}
+.settlement-reference-grid .hand-signature-space{position:absolute;top:0;left:.5mm;right:.5mm;bottom:8mm;min-height:16mm;margin:0;border-bottom:.15mm solid #444}
+.settlement-reference-grid .paper-signature-note+.hand-signature-space{top:3mm}
+.settlement-reference-grid .signature-identity{position:absolute;left:0;right:0;bottom:0;height:7mm;padding:0;text-align:left}
+
+
+body { margin: 16px; color: #111; }
+.printbar { display: flex; gap: 12px; align-items: center; margin-bottom: 16px; font: 14px system-ui; }
+.reference-error { color: #8b1616; }
+.printsheet .settlement-reference-grid .settlement-line-print {
+    width: 100%; text-align: left; font-size: 9pt; line-height: 1.2; overflow-wrap: anywhere;
+}
+.settlement-line-print span + span::before { content: ' · '; }
+.printsheet.attachmentappendix, .printsheet.reference-annex { font: 9pt/1.3 'Times New Roman', 'Liberation Serif', 'Noto Serif CJK SC', serif; }
+.attachmentappendix .company-print-header {
+    display: flex; align-items: center; gap: 5mm; border-bottom: 1px solid #555;
+    padding-bottom: 3mm; margin-bottom: 4mm;
+}
+.company-print-header img { width: 30mm; height: 18mm; object-fit: contain; }
+.company-print-header small { display: block; }
+.attachmentappendix h2, .reference-annex h2 { font-size: 11pt; margin: 2mm 0; }
+.attachmentappendix table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.attachmentappendix td, .attachmentappendix th {
+    padding: 1.5mm; border: .15mm solid #000; font-weight: normal; text-align: left; overflow-wrap: anywhere;
+}
+.attachmentappendix th:first-child { width: 48%; }
+.attachmentappendix a { color: inherit; text-decoration: none; }
+.printimages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3mm; margin: 4mm 0; }
+.printimages figure { margin: 0; border: 1px solid #ddd; padding: 1mm; break-inside: avoid; }
+.printimages img { width: 100%; height: 52mm; object-fit: contain; display: block; }
+.printimages figcaption { text-align: center; font-size: 8pt; overflow-wrap: anywhere; }
+
+@page reference-request { size: letter portrait; margin: 14mm 19mm 12mm 23.3mm; }
+@page reference-settlement { size: letter landscape; margin: 9mm 8mm; }
+@page supporting-landscape { size: letter landscape; margin: 9mm 8mm; }
+@media print {
+    body { margin: 0; }
+    .printbar, .reference-error { display: none; }
+    .printsheet.reference-request { zoom: var(--request-print-zoom, .94); }
+    .printsheet.reference-settlement { zoom: .925; }
+    .printsheet.attachmentappendix, .printsheet.reference-annex { width: auto; }
+    .company-logo { print-color-adjust: exact; }
+}
+
+.printsheet.reference-settlement { font-family: "SimSun", "Liberation Mono", "Noto Serif CJK SC", monospace; }
+.printsheet .settlement-reference-grid .reference-company,
+.printsheet .settlement-reference-grid .reference-title { font-size: 12pt; }
+.printsheet .settlement-reference-grid .reference-summary-title .reference-label,
+.printsheet .settlement-reference-grid .reference-total { font-weight: 400; }
+.printsheet .settlement-reference-grid .reference-summary-title .reference-label { font-size: 12pt; }
+.printsheet .settlement-reference-grid .reference-support-caption .reference-cell {
+    align-items: flex-end; font-size: 6.5pt;
+}
+.printsheet .settlement-reference-grid .settlement-line-print { font-size: 11pt; }
+.printsheet .settlement-reference-grid .settlement-line-secondary { font-size: 8pt; }
+.reference-check { display: inline-block; border: .12mm solid #111; width: 1.45mm; height: 1.45mm; position: relative; }
+.reference-check.is-checked::after { content: "x"; position: absolute; top: -.7mm; left: .05mm; }
+.attachmentappendix .company-print-header { margin-bottom: 3mm; }
+.attachmentappendix h2 { font-size: 7pt; font-weight: normal; }
+.attachmentappendix table th { font-size: 7pt; }
+@page reference-settlement { margin: 18.5mm 1.5mm 8mm 9.25mm; }
+@page supporting-landscape { margin: 20mm 9.25mm 8mm; }
+@media print {
+    .printsheet.reference-settlement { zoom: .95; }
+}

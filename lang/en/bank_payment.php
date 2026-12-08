@@ -1,5 +1,9 @@
 <?php
-return [    'title' => 'Bank payments', 'ap_source' => 'AP invoice source (optional)', 'direct_service' => 'Direct service — no AP invoice',
+return [
+    'print_request_form' => 'Print Application Report Form',
+    'print_settlement_form' => 'Print Settlement Form',
+    'print_audit' => 'Print Audit',
+    'title' => 'Bank payments', 'ap_source' => 'AP invoice source (optional)', 'direct_service' => 'Direct service — no AP invoice',
     'scope' => 'R1: direct IDR services and partial AP invoice payments. Advances and foreign currency are not supported.',
     'search_ap' => 'Search AP invoice or supplier', 'print' => 'Print payment', 'approved_basis' => 'Approved accounting basis',
     'status' => 'Status', 'version' => 'Version', 'currency' => 'Currency', 'journal' => 'ERP journal', 'history' => 'Decision history',

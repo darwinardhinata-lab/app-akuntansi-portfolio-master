@@ -89,11 +89,18 @@ class PaymentPlanBankHttpTest extends TestCase
             ->assertSee('PT. Magicase Group Indonesia')->assertDontSee('BBW')
             ->assertSee($ap ? 'AP supplier' : 'Synthetic supplier')->assertSee('First service')->assertSee('Second service')->assertHeader('X-Content-Type-Options', 'nosniff');
         $this->get(route('payment-plan-v33.print', 'missing'))->assertNotFound();
+        $this->get(route('payment-plan-v33.print', ['id' => $id, 'form' => 'request']))
+            ->assertOk()->assertSee('data-form="request"', false)->assertSee('Application Report Form')
+            ->assertHeader('Cache-Control', 'no-store, private');
+        $this->get(route('payment-plan-v33.print', ['id' => $id, 'form' => 'settlement']))->assertNotFound();
+        $this->get(route('payment-plan-v33.print', ['id' => $id, 'form' => 'unknown']))->assertNotFound();
         $outsider = User::factory()->create();
         $outsider->companies()->attach($company->id, ['is_default' => true]);
         $requesterRole = Role::where('code', 'PPL_REQUESTER')->firstOrFail();
         $outsider->platformRoles()->attach($requesterRole->id, ['company_id' => $company->id]);
         $this->actingAs($outsider)->get(route('payment-plan-v33.print', $id))->assertForbidden();
+        $this->get(route('payment-plan-v33.print', ['id' => $id, 'form' => 'request']))->assertForbidden();
+        $this->get(route('payment-plan-v33.print', ['id' => $id, 'form' => 'settlement']))->assertForbidden();
         $this->actingAs($users['req']);
         $this->getJson(route('payment-plan-v33.purchase-bills'))->assertStatus($ap ? 403 : 404);
         if ($ap) {
@@ -150,6 +157,11 @@ class PaymentPlanBankHttpTest extends TestCase
         }
         $action('fs', 'prepare_settlement', ['checked' => true, 'base' => '100.25', 'coa' => $expenseCode, 'sourceId' => 'idr3']);
         $approved = $action('dir', 'approve_settlement', ['checked' => true]);
+        $this->get(route('payment-plan-v33.print', ['id' => $id, 'form' => 'settlement']))
+            ->assertOk()->assertSee('data-form="settlement"', false)->assertSee('Settlement Form')
+            ->assertSee('settlement.pdf')->assertSee('receipt.png');
+        $this->get(route('payment-plan-v33.print', ['id' => $id, 'form' => 'request']))
+            ->assertOk()->assertSee('receipt.png')->assertDontSee('settlement.pdf');
         $this->assertSame(1, $approved['request']['accountingApproval']['basis']['settings_version']);
         if ($perSettlementExpense) {
             $this->assertSame($expenseCode, $approved['request']['accountingApproval']['basis']['expense_account']['account_code']);

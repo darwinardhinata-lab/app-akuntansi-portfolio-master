@@ -142,11 +142,50 @@ final class WorkflowController extends Controller
         abort_unless($row, 404);
         $payload = json_decode($row->payload, true, 512, JSON_THROW_ON_ERROR);
         abort_unless((new \App\Modules\PaymentPlan\Domain\V33ApprovalDomain(fn () => new \DateTimeImmutable()))->canSee($actor, $payload), 403);
+        $form = $request->query('form');
+        if ($form !== null) {
+            abort_unless(in_array($form, ['request', 'settlement'], true), 404);
+            abort_if($form === 'settlement' && empty($payload['settlement']), 404);
+
+            return $this->printReferenceForm($form, $row, $payload, $actor['company_id']);
+        }
+
         $events = \Illuminate\Support\Facades\DB::table('ppl_events')->where('company_id', $actor['company_id'])
             ->where('request_id', $id)->orderBy('version')->get(['event', 'actor_user_id', 'version', 'created_at']);
         $photos = \Illuminate\Support\Facades\DB::table('ppl_attachments')->where('company_id', $actor['company_id'])
             ->where('request_id', $id)->whereNull('archived_at')->whereIn('mime', ['image/png', 'image/jpeg', 'image/webp'])->get();
         return response()->view('payment_plan.bank_print', compact('payload', 'row', 'events', 'photos'))
+            ->header('Cache-Control', 'private, no-store')->header('X-Content-Type-Options', 'nosniff');
+    }
+
+    private function printReferenceForm(string $form, object $row, array $payload, int $companyId)
+    {
+        $department = (string) ($payload['department'] ?? '');
+        if (ctype_digit($department)) {
+            $department = \App\Models\MasterDivisi::find($department)?->nama_divisi ?? '';
+        }
+
+        $attachments = \Illuminate\Support\Facades\DB::table('ppl_attachments')
+            ->where('company_id', $companyId)->where('request_id', $row->id)->whereNull('archived_at')
+            ->when($form === 'request', fn ($query) => $query->where('kind', 'request'))
+            ->orderBy('created_at')->orderBy('id')->get()
+            ->map(fn ($file) => [
+                'name' => $file->name,
+                'kind' => $file->kind,
+                'sha256' => substr($file->sha256, 0, 16),
+                'date' => substr($file->created_at, 0, 10),
+                'url' => route('payment-plan-v33.download', $file->id, false),
+                'image' => in_array($file->mime, ['image/png', 'image/jpeg', 'image/webp'], true)
+                    ? route('payment-plan-v33.download', ['id' => $file->id, 'preview' => 1], false) : null,
+            ]);
+        $payment = \Illuminate\Support\Arr::only($payload, [
+            'doc', 'createdName', 'createdAt', 'requestDate', 'subject', 'purpose', 'amount', 'currency',
+            'po', 'invoice', 'payee', 'recipientBank', 'recipientAccount', 'stage', 'category',
+            'lines', 'settlement', 'managerAcknowledgement', 'requestApproval', 'bankRelease',
+        ]);
+        $payment['department'] = $department;
+
+        return response()->view('payment_plan.reference_print', compact('form', 'payment', 'attachments'))
             ->header('Cache-Control', 'private, no-store')->header('X-Content-Type-Options', 'nosniff');
     }
 

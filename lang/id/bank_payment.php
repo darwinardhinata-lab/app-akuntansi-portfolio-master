@@ -1,5 +1,9 @@
 <?php
-return [    'title' => 'Pembayaran bank', 'ap_source' => 'Sumber invoice AP (opsional)', 'direct_service' => 'Jasa langsung — tanpa invoice AP',
+return [
+    'print_request_form' => 'Cetak Form Permohonan',
+    'print_settlement_form' => 'Cetak Form Settlement',
+    'print_audit' => 'Cetak Audit',
+    'title' => 'Pembayaran bank', 'ap_source' => 'Sumber invoice AP (opsional)', 'direct_service' => 'Jasa langsung — tanpa invoice AP',
     'scope' => 'R1: jasa langsung IDR dan pembayaran parsial invoice AP. DP dan valuta asing belum didukung.',
     'search_ap' => 'Cari invoice AP atau pemasok', 'print' => 'Cetak pembayaran', 'approved_basis' => 'Dasar akuntansi yang disetujui',
     'status' => 'Status', 'version' => 'Versi', 'currency' => 'Mata uang', 'journal' => 'Jurnal ERP', 'history' => 'Riwayat keputusan',

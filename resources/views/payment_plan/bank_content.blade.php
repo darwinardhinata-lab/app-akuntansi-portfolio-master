@@ -70,7 +70,11 @@
     <form id="bankAction" class="card card-body mt-3" hidden>
         <div class="bank-toolbar"><h2 id="selectedBankDoc" tabindex="-1"></h2><button type="button" id="backBankInbox" class="btn">{{ __('bank_payment.back_inbox') }}</button></div>
         <div id="bankDetail" class="bank-detail"></div>
-        <a id="printBank" class="btn btn-outline-secondary mb-2" target="_blank" rel="noopener">{{ __('bank_payment.print') }}</a>
+        <div class="bank-toolbar">
+            <a id="printBank" class="btn btn-outline-secondary mb-2" target="_blank" rel="noopener">{{ __('bank_payment.print_request_form') }}</a>
+            <span id="printSettlementBank" hidden><a class="btn btn-outline-secondary mb-2" target="_blank" rel="noopener">{{ __('bank_payment.print_settlement_form') }}</a></span>
+            <a id="printBankAudit" class="btn btn-outline-secondary mb-2" target="_blank" rel="noopener">{{ __('bank_payment.print_audit') }}</a>
+        </div>
         <details open><summary id="bankBasisHeading">{{ __('bank_payment.approved_basis') }}</summary><dl id="approvedBasis" class="bank-detail"></dl></details>
         <details><summary>{{ __('bank_payment.history') }}</summary><ol id="bankHistory"></ol></details>
         <section id="bankAccounting" hidden>
@@ -176,7 +180,12 @@
     form.elements.base.value=p.settlement?.base ?? p.amount;
    for(const k of ['vat','withholding','fees','coa','sourceId'])form.elements[k].value=p.settlement?.[k]??({coa:'',sourceId:'idr3'}[k]??'0');
    actionFields();
-   document.getElementById('printBank').href=endpoints.print+'/'+encodeURIComponent(p.id)+'/print';
+   const printUrl=endpoints.print+'/'+encodeURIComponent(p.id)+'/print';
+   byId('printBank').href=printUrl+'?form=request';
+   byId('printBankAudit').href=printUrl;
+   const printSettlement=byId('printSettlementBank');
+   printSettlement.querySelector('a').href=printUrl+'?form=settlement';
+   printSettlement.hidden=!p.settlement;
    const approval=byId('approvedBasis'), history=byId('bankHistory');approval.replaceChildren();history.replaceChildren();
    const record=p.accountingApproval;
    if(record){term(approval,ui.basis_approved_by,p.settlementApproval?.actor || record.actor_id);term(approval,ui.basis_approved_at,record.approved_at);term(approval,ui.basis_settings_version,record.basis?.settings_version);}
