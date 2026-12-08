@@ -34,6 +34,28 @@ class PurchaseFinanceNavigationTest extends TestCase
         return new \DOMXPath($document);
     }
 
+    public function test_finance_focus_hides_unreleased_navigation_and_preserves_finance_and_admin(): void
+    {
+        config(['platform.finance_focus_navigation' => true, 'customs.reports_enabled' => true]);
+        $this->actingAs(new \App\Models\User(['name' => 'Admin', 'role' => 'ADMIN']));
+        $xpath = $this->renderNavigation('payment.index');
+
+        foreach (['sectionInflow', 'sectionOutflow', 'sectionWarehouse', 'sectionManufaktur', 'sectionCustoms', 'sectionMaster', 'menuAset'] as $section) {
+            $this->assertSame(0, $xpath->query('//*[@id="'.$section.'"]')->length, $section);
+        }
+
+        foreach (['payment.index', 'account.index', 'jurnal.index', 'buku-besar.index', 'reports.ap_subledger', 'users.index'] as $route) {
+            $this->assertSame(1, $xpath->query('//aside//a[@href="'.route($route).'"]')->length, $route);
+        }
+
+        foreach (['budgeting.index', 'reports.cogs', 'customs-settings.edit'] as $route) {
+            $this->assertTrue(Route::has($route));
+            $this->assertSame(0, $xpath->query('//aside//a[@href="'.route($route).'"]')->length, $route);
+        }
+
+        $this->assertSame(1, $xpath->query('//*[@id="bottomNav"]//a[@href="'.route('payment.index').'"]')->length);
+    }
+
     public function test_existing_links_are_mapped_to_purchase_and_finance_in_all_locales(): void
     {
         config(['platform.order_company_scope_enabled' => true]);

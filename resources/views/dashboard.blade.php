@@ -233,7 +233,7 @@
             <div class="dash-body-pad">
                 <div class="row g-2">
                     <div class="col-6"><a href="{{ route('jurnal.create') }}" class="btn-quick"><i class="fas fa-plus-circle text-primary"></i> {{ __('erp.general_journal') }}</a></div>
-                    <div class="col-6"><a href="{{ route('payment.create') }}" class="btn-quick"><i class="fas fa-file-invoice-dollar text-warning"></i> {{ __('erp.payment_plan') }}</a></div>
+                    <div class="col-6"><a href="{{ route(config('platform.finance_focus_navigation') ? 'payment.index' : 'payment.create') }}" class="btn-quick"><i class="fas fa-file-invoice-dollar text-warning"></i> {{ __('erp.payment_plan') }}</a></div>
                     <div class="col-6"><a href="{{ route('account.opening_balance') }}" class="btn-quick"><i class="fas fa-scale-balanced text-success"></i> {{ __('erp.opening_balance') }}</a></div>
                     <div class="col-6"><a href="{{ route('account.create') }}" class="btn-quick"><i class="fas fa-folder-plus text-info"></i> {{ __('erp.account_data') }}</a></div>
                     <div class="col-6"><a href="{{ route('laba-rugi.index') }}" class="btn-quick"><i class="fas fa-chart-line text-danger"></i> {{ __('erp.profit_loss') }}</a></div>
@@ -246,6 +246,7 @@
 
 {{-- ── 4. ASET TETAP & STATISTIK SISTEM ── --}}
 <div class="row g-3">
+    @unless(config('platform.finance_focus_navigation'))
     <div class="col-lg-6 col-12">
         <div class="dash-card">
             <div class="dash-header">
@@ -277,6 +278,8 @@
             </div>
         </div>
     </div>
+
+    @endunless
 
     <div class="col-lg-6 col-12">
         <div class="dash-card">

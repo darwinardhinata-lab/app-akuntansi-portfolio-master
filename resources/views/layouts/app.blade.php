@@ -426,6 +426,10 @@
     <button class="btn-hamburger" onclick="window.history.back()"><i class="fa-solid fa-arrow-left"></i></button>
 </div>
 
+@php
+    $financeFocus = config('platform.finance_focus_navigation');
+@endphp
+
 {{-- SIDEBAR --}}
 <aside class="sidebar d-flex flex-column vh-100" id="sidebar">
     <a href="{{ route('dashboard') }}" class="sidebar-brand" onclick="closeSidebar()">
@@ -449,6 +453,7 @@
 
         </div>
 
+        @unless($financeFocus)
         <div class="nav-section-label">{{ __('erp.operations_navigation') }}</div>
         {{-- ================================================================
              SECTION: INFLOW (SALES)
@@ -605,6 +610,8 @@
             </div>
         </div>
 
+        @endunless
+
         <div class="nav-section-label">{{ __('erp.finance_group_navigation') }}</div>
         {{-- ================================================================
              SECTION: AKUNTANSI
@@ -613,7 +620,7 @@
             $financeNavigationActive = request()->routeIs(
                 'account.*', 'helper.*', 'tax.*', 'jurnal.*', 'aset.*',
                 'buku-besar.*', 'laba-rugi.*', 'neraca.*', 'arus-kas.*',
-                'reports.cogs', 'reports.tags', 'purchase-bills.*', 'payment.*',
+                'reports.cogs', 'reports.tags', 'purchase-bills.*', 'payment.*', 'payment-plan-v33.*',
                 'reports.ap_dp', 'reports.ap_subledger', 'reports.ar_dp', 'reports.ar_subledger',
                 'budgeting.*', 'payment-category.*'
             );
@@ -644,11 +651,14 @@
                     <span class="nav-text">{{ __('erp.payment_category') }}</span>
                 </a>
 
+                @unless($financeFocus)
                 <div class="nav-sub-label">{{ __('erp.planning_navigation') }}</div>
                 <a href="{{ route('budgeting.index') }}" class="nav-link {{ request()->routeIs('budgeting.*') ? 'active' : '' }}">
                     <span class="nav-icon"><i class="fa-solid fa-chart-pie text-primary"></i></span>
                     <span class="nav-text">{{ __('erp.budgeting') }}</span>
                 </a>
+
+                @endunless
 
                 <hr class="nav-divider-inner">
 
@@ -699,6 +709,7 @@
                     </a>
                 </div>
 
+                @unless($financeFocus)
                 <div class="nav-sub-label">{{ __('erp.fixed_asset') }}</div>
                 <a href="#menuAset" data-bs-toggle="collapse" class="nav-link {{ request()->routeIs('aset.*') ? 'active' : '' }}">
                     <span class="nav-icon"><i class="fa-solid fa-boxes-stacked"></i></span>
@@ -715,6 +726,8 @@
                         <span class="nav-text">{{ __('erp.depreciation_list') }}</span>
                     </a>
                 </div>
+
+                @endunless
 
                 <hr class="nav-divider-inner">
 
@@ -766,14 +779,17 @@
                     </a>
                 </div>
 
+                @unless($financeFocus)
                 <a href="{{ route('reports.cogs') }}" class="nav-link {{ request()->routeIs('reports.cogs') ? 'active' : '' }}">
                     <span class="nav-icon"><i class="fa-solid fa-boxes-stacked text-primary"></i></span><span class="nav-text">{{ __('erp.cogs_chronology') }}</span>
                 </a>
                 <a href="{{ route('reports.tags') }}" class="nav-link {{ request()->routeIs('reports.tags') ? 'active' : '' }}">
                     <span class="nav-icon"><i class="fa-solid fa-tags text-success"></i></span><span class="nav-text">{{ __('erp.tag_report') }}</span>
                 </a>
+                @endunless
             </div>
         </div>
+        @unless($financeFocus)
         {{-- ================================================================
              SECTION: CUSTOMS (CEISA H2H Integration)
         ================================================================ --}}
@@ -873,6 +889,8 @@
             </div>
         </div>
 
+        @endunless
+
         @auth
         <div class="nav-section">
             <a href="#sectionAdministration" data-bs-toggle="collapse" class="section-toggle {{ request()->routeIs('platform.*', 'company.*', 'users.*', 'logs.*', 'customs-settings.*') ? 'active' : '' }}" aria-expanded="{{ request()->routeIs('platform.*', 'company.*', 'users.*', 'logs.*', 'customs-settings.*') ? 'true' : 'false' }}">
@@ -890,10 +908,12 @@
                     <span class="nav-text">{{ __('erp.bc_company_profile') }}</span>
                 </a>
             @if(auth()->check() && auth()->user()->role === 'ADMIN')
+            @unless($financeFocus)
             <a href="{{ route('customs-settings.edit') }}" class="nav-link {{ request()->routeIs('customs-settings.*') ? 'active' : '' }}">
                 <span class="nav-icon"><i class="fa-solid fa-sliders text-info"></i></span>
                 <span class="nav-text">{{ __('customs_settings.title') }}</span>
             </a>
+            @endunless
             <a href="{{ route('users.index') }}" class="nav-link {{ request()->routeIs('users.*') ? 'active' : '' }}">
                 <span class="nav-icon"><i class="fa-solid fa-users-gear text-danger"></i></span>
                 <span class="nav-text">{{ __('erp.user_management') }}</span>

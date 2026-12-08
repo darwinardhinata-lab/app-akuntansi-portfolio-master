@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Http\Middleware\EnsureErpPanelAccess;
+use Filament\Navigation\NavigationBuilder;
 use Filament\Panel;
 use Filament\PanelProvider;
 
@@ -10,12 +11,28 @@ final class ErpPanelProvider extends PanelProvider
 {
     public function panel(Panel $panel): Panel
     {
+        if (config('platform.finance_focus_navigation')) {
+            $panel->navigation(function (NavigationBuilder $builder): NavigationBuilder {
+                $pages = [
+                    \Filament\Pages\Dashboard::class,
+                    \App\Filament\Pages\BankPayments::class,
+                    \App\Filament\Pages\ApReconciliationQueue::class,
+                    \App\Filament\Pages\GeneralLedger::class,
+                ];
+
+                return $builder->items(collect($pages)
+                    ->filter(fn (string $page) => $page::shouldRegisterNavigation() && $page::canAccess())
+                    ->flatMap(fn (string $page) => $page::getNavigationItems())
+                    ->all());
+            });
+        }
+
         return $panel->id('erp')->path('erp-panel')->authGuard('web')
             // Legacy layouts disable global injection; reactive ERP pages still need Livewire.
             ->renderHook(\Filament\View\PanelsRenderHook::SCRIPTS_AFTER,
                 fn () => new \Illuminate\Support\HtmlString(\Illuminate\Support\Facades\Blade::render('@livewireScripts')))
             ->resources([\App\Filament\Resources\DivisionResource::class, \App\Filament\Resources\AuxiliaryMaterialResource::class, \App\Filament\Resources\PartyResource::class, \App\Filament\Resources\YarnResource::class, \App\Filament\Resources\FabricResource::class])
-            ->widgets([\App\Filament\Widgets\DivisionOverview::class])
+            ->widgets(config('platform.finance_focus_navigation') ? [] : [\App\Filament\Widgets\DivisionOverview::class])
             ->pages([\Filament\Pages\Dashboard::class, \App\Filament\Pages\ApReconciliationQueue::class, \App\Filament\Pages\BankPayments::class, \App\Filament\Pages\GeneralLedger::class])
             ->middleware([
                 \Illuminate\Cookie\Middleware\EncryptCookies::class,

@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'finance_focus_navigation' => env('PLATFORM_FINANCE_FOCUS_NAVIGATION', false),
     'filament_enabled' => env('PLATFORM_FILAMENT_ENABLED', false),
     'posting_intents_enabled' => env('PLATFORM_POSTING_INTENTS_ENABLED', false),
     'journal_reversal_user_ids' => array_filter(array_map('trim', explode(',', (string) env('JOURNAL_REVERSAL_USER_IDS', '')))),
