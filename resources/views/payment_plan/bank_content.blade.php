@@ -85,7 +85,8 @@
         <label>{{ __('bank_payment.reason') }}<textarea name="reason" class="form-control"></textarea></label>
         <div id="settlementFields">
             @foreach(['base','vat','withholding','fees'] as $field)<label>{{ __('bank_payment.'.$field) }}<input name="{{ $field }}" type="number" min="0" step="0.01" class="form-control" value="0"></label>@endforeach
-            <label>{{ __('bank_payment.coa') }}<input name="coa" class="form-control" maxlength="6"></label>
+            <label>{{ __('bank_payment.coa') }}<input name="coa" class="form-control" maxlength="6" list="bankExpenseAccounts"></label>
+            <datalist id="bankExpenseAccounts"></datalist>
             <label>{{ __('bank_payment.source') }}<select name="sourceId" class="form-select"><option value="idr3">IDR3</option></select></label>
         </div>
         <label>{{ __('bank_payment.paid_date') }}<input name="paidDate" type="date" class="form-control"></label>
@@ -218,6 +219,8 @@
  }
  async function refresh() {
    const data=await api(endpoints.data);
+   byId('bankExpenseAccounts').replaceChildren(...(data.expenseAccounts ?? []).map(
+     account => new Option(account.account_name, account.account_code)));
    const balances=document.getElementById('erpBankBalances');balances.replaceChildren();
    const idr3=data.bankBalances?.idr3;
    byId('openBankFunds').hidden=!idr3;

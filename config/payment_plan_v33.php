@@ -7,6 +7,7 @@ return [
     'bank_workflow' => env('PAYMENT_PLAN_V33_BANK_WORKFLOW', false),
     'enabled' => env('PAYMENT_PLAN_V33_ENABLED', false),
     'posting' => env('PAYMENT_PLAN_V33_POSTING', false),
+    'expense_coa_per_settlement' => env('PAYMENT_PLAN_V33_EXPENSE_COA_PER_SETTLEMENT', false),
     'accounting_queue' => env('PAYMENT_PLAN_V33_ACCOUNTING_QUEUE', false),
     'reservations' => env('PAYMENT_PLAN_V33_RESERVATIONS', false),
     // Explicit company-scoped Platform roles, never a legacy title or browser header.

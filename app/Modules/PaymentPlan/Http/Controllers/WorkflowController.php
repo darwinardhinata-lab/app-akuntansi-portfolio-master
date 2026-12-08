@@ -5,6 +5,7 @@ namespace App\Modules\PaymentPlan\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\PaymentPlan\Domain\RuleViolation;
 use App\Modules\PaymentPlan\Services\Idr3MovementHistory;
+use App\Modules\PaymentPlan\Services\SettlementExpenseAccount;
 use App\Modules\PaymentPlan\Services\WorkflowStore;
 use App\Modules\PaymentPlan\Support\ErpActor;
 use Illuminate\Http\Request;
@@ -81,7 +82,13 @@ final class WorkflowController extends Controller
                 }
             });
         }
-        return response()->json(compact('actor', 'requests', 'purchaseBills', 'bankBalances'));
+        $expenseAccounts = [];
+        if (config('payment_plan_v33.expense_coa_per_settlement') && config('payment_plan_v33.bank_workflow')
+            && array_intersect($actor['roles'], ['finance_staff', 'finance_manager'])) {
+            $expenseAccounts = SettlementExpenseAccount::eligible()->orderBy('account_code')
+                ->get(['account_code', 'account_name']);
+        }
+        return response()->json(compact('actor', 'requests', 'purchaseBills', 'bankBalances', 'expenseAccounts'));
     }
 
     public function idr3Movements(Request $request, Idr3MovementHistory $history)

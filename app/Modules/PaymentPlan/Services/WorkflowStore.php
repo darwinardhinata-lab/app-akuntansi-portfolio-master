@@ -51,7 +51,13 @@ final class WorkflowStore
             if (in_array($payload['category'], ['asset', 'raw_dp'], true) || ($payload['category'] === 'raw_ap' && !config('payment_plan_v33.ap_allocations', false))) throw new RuleViolation('allocation_adapter_required', 409);
             if ($financial) $control->before($payload + ['_company_id' => $actor['company_id']], $action, $all, $settings);
             $result = $domain->transition($payload, $action, $input, $actor, $all, $settings);
-            if ($action === 'prepare_settlement') unset($result['accountingApproval']);
+            if ($action === 'prepare_settlement') {
+                if (config('payment_plan_v33.expense_coa_per_settlement') && $payload['category'] === 'services'
+                    && bccomp($result['settlement']['base'], '0', 2) > 0) {
+                    SettlementExpenseAccount::forApproval($result['settlement']['coa']);
+                }
+                unset($result['accountingApproval']);
+            }
             if ($action === 'approve_settlement') {
                 $result['accountingApproval'] = ['actor_id' => $actor['id'], 'approved_at' => now()->toIso8601String(),
                     'basis' => (new SettlementAccountingSnapshot())->capture($result, $actor['company_id'])];

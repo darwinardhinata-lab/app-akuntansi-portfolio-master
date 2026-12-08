@@ -15,10 +15,10 @@ class PaymentPlanBankHttpTest extends TestCase
 {
     use RefreshDatabase;
 
-    public static function paymentCases(): array { return ['direct service' => [false], 'partial AP invoice' => [true]]; }
+    public static function paymentCases(): array { return ['direct service' => [false], 'partial AP invoice' => [true], 'per-settlement expense' => [false, true]]; }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('paymentCases')]
-    public function test_actual_bank_http_flow_with_private_evidence_reaches_single_erp_journal(bool $ap): void
+    public function test_actual_bank_http_flow_with_private_evidence_reaches_single_erp_journal(bool $ap, bool $perSettlementExpense = false): void
     {
         Storage::fake('local');
         config(['payment_plan_v33.enabled' => true, 'payment_plan_v33.bank_workflow' => true,
@@ -37,6 +37,14 @@ class PaymentPlanBankHttpTest extends TestCase
         foreach (['expense' => '610001', 'bank.idr3' => '111003'] as $key => $code) {
             DB::table('accounts')->insert(['account_code' => $code, 'account_name' => 'Fixture '.$key, 'coa_type' => 'Other', 'normal_balance' => 'DEBET', 'report_pos' => 'NERACA']);
             DB::table('company_coa_mappings')->insert(['company_id' => $company->id, 'semantic_key' => 'ppl.'.$key, 'account_code' => $code, 'active' => true]);
+        }
+        $expenseCode = $perSettlementExpense ? '620017' : '610001';
+        if ($perSettlementExpense) {
+            config(['payment_plan_v33.expense_coa_per_settlement' => true]);
+            DB::table('accounts')->insert([
+                ['account_code' => '620017', 'account_name' => 'Office service', 'coa_type' => 'Beban Administrasi & Umum', 'normal_balance' => 'DEBET', 'report_pos' => 'LABA RUGI'],
+                ['account_code' => '620018', 'account_name' => 'Delivery expense', 'coa_type' => 'Beban Penjualan', 'normal_balance' => 'DEBET', 'report_pos' => 'LABA RUGI'],
+            ]);
         }
         $billId = null;
         config(['payment_plan_v33.erp_bank_balance' => true]);
@@ -129,9 +137,25 @@ class PaymentPlanBankHttpTest extends TestCase
             return $response;
         };
         $upload('settlement');
-        $action('fs', 'prepare_settlement', ['checked' => true, 'base' => '100.25', 'coa' => '610001', 'sourceId' => 'idr3']);
+        if ($perSettlementExpense) {
+            $this->getJson(route('payment-plan-v33.data'))->assertOk()
+                ->assertJsonPath('expenseAccounts.0.account_code', '620017')
+                ->assertJsonPath('expenseAccounts.1.account_code', '620018')
+                ->assertJsonCount(2, 'expenseAccounts');
+            $this->postJson(route('payment-plan-v33.action'), [
+                'id' => $id, 'version' => $version, 'mutationId' => 'invalid-expense-account',
+                'action' => 'prepare_settlement',
+                'input' => ['checked' => true, 'base' => '100.25', 'coa' => '111003', 'sourceId' => 'idr3'],
+            ])->assertUnprocessable()->assertJsonPath('error', 'invalid_settlement_expense_account');
+        }
+        $action('fs', 'prepare_settlement', ['checked' => true, 'base' => '100.25', 'coa' => $expenseCode, 'sourceId' => 'idr3']);
         $approved = $action('dir', 'approve_settlement', ['checked' => true]);
         $this->assertSame(1, $approved['request']['accountingApproval']['basis']['settings_version']);
+        if ($perSettlementExpense) {
+            $this->assertSame($expenseCode, $approved['request']['accountingApproval']['basis']['expense_account']['account_code']);
+            config(['payment_plan_v33.expense_coa_per_settlement' => false]);
+        }
+
         $context = DB::table('ppl_financial_contexts')->where('company_id', $company->id);
         $context->update(['settings' => json_encode(array_replace($settings, ['version' => 2]), JSON_THROW_ON_ERROR)]);
         foreach (['id', 'en', 'zh_CN'] as $locale) {
@@ -231,7 +255,7 @@ class PaymentPlanBankHttpTest extends TestCase
             $this->assertSame('100.25', DB::transaction(fn () => (new \App\Modules\PaymentPlan\Services\PurchaseBillAllocation())->source($billId, $company->id))['residual']);
             $data->assertJsonPath('purchaseBills.0.residual', '100.25');
         } else {
-            $this->assertDatabaseHas('journal_details', ['journal_id' => $journal, 'account_code' => '610001', 'position' => 'DEBET', 'amount' => '100.25']);
+            $this->assertDatabaseHas('journal_details', ['journal_id' => $journal, 'account_code' => $expenseCode, 'position' => 'DEBET', 'amount' => '100.25']);
         }
         $this->assertDatabaseHas('journal_details', ['position' => 'DEBET', 'amount' => '100.25']);
         $this->assertDatabaseHas('journal_details', ['position' => 'KREDIT', 'amount' => '100.25']);
