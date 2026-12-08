@@ -95,17 +95,17 @@ Route::middleware(['auth'])->group(function () {
     require base_path('routes/manufacturing.php');
 
     Route::get('/jurnal', [JournalController::class, 'index'])->name('jurnal.index');
-    Route::get('/jurnal/create', [JournalController::class, 'create'])->name('jurnal.create');
-    Route::post('/jurnal', [JournalController::class, 'store'])->name('jurnal.store');
+    Route::get('/jurnal/create', [JournalController::class, 'create'])->can('write-general-journal')->name('jurnal.create');
+    Route::post('/jurnal', [JournalController::class, 'store'])->can('write-general-journal')->name('jurnal.store');
     Route::get('/jurnal/download-template', [JournalController::class, 'downloadTemplate'])->name('jurnal.download-template');
-    Route::post('/jurnal/import', [JournalController::class, 'import'])->middleware('throttle:3,1')->name('jurnal.import');
+    Route::post('/jurnal/import', [JournalController::class, 'import'])->can('write-general-journal')->middleware('throttle:3,1')->name('jurnal.import');
     Route::get('/jurnal/detail/ajax', [JournalController::class, 'getJournalDetailsAjax'])->name('jurnal.detail.ajax');
     Route::get('/jurnal/export', [JournalController::class, 'export'])->name('jurnal.export');
     // Route statis harus dideklarasikan sebelum parameter dinamis {journal_id}.
-    Route::delete('/jurnal/mass-delete', [JournalController::class, 'massDestroy'])->name('jurnal.massDestroy');
+    Route::delete('/jurnal/mass-delete', [JournalController::class, 'massDestroy'])->can('write-general-journal')->name('jurnal.massDestroy');
     Route::get('/jurnal/{journal_id}/edit', [JournalController::class, 'edit'])->name('jurnal.edit');
-    Route::put('/jurnal/{journal_id}', [JournalController::class, 'update'])->name('jurnal.update');
-    Route::delete('/jurnal/{journal_id}', [JournalController::class, 'destroy'])->name('jurnal.destroy');
+    Route::put('/jurnal/{journal_id}', [JournalController::class, 'update'])->can('write-general-journal')->name('jurnal.update');
+    Route::delete('/jurnal/{journal_id}', [JournalController::class, 'destroy'])->can('write-general-journal')->name('jurnal.destroy');
 
     Route::get('/aset', [AssetController::class, 'index'])->name('aset.index');
     Route::get('/aset/create', [AssetController::class, 'create'])->name('aset.create');

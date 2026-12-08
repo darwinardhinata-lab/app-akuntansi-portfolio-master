@@ -45,6 +45,19 @@ class AppServiceProvider extends ServiceProvider
         Gate::policy(\App\Modules\Platform\Models\Party::class, \App\Modules\Platform\Policies\PartyPolicy::class);
         Gate::policy(\App\Models\MasterDivisi::class, \App\Policies\DivisionPolicy::class);
 
+        Gate::define('write-general-journal', function (\App\Models\User $user): bool {
+            $paymentRoles = array_keys(config('payment_plan_v33.role_codes', []));
+            if (! $user->platformRoles()->whereIn('roles.code', $paymentRoles)->exists()) {
+                return true;
+            }
+
+            $company = app(\App\Modules\Platform\Support\CompanyContext::class)->selected(request());
+
+            return $company?->code === 'MGI'
+                && $user->platformRoles()->wherePivot('company_id', $company->id)
+                    ->where('roles.code', 'PPL_ACCOUNTANT')->exists();
+        });
+
         Event::listen(Login::class, LogUserLogin::class);
 
         // 2. PAKSA LARAVEL MENGGUNAKAN TAMPILAN BOOTSTRAP 5
