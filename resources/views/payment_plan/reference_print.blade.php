@@ -9,6 +9,22 @@
 <body>
     <div class="printbar">
         <button type="button" id="print-form" disabled>{{ __('bank_payment.print') }}</button>
+        <form method="get">
+            @foreach(request()->except('source_language') as $key => $value)
+                @if(is_scalar($value))
+                    <input type="hidden" name="{{ $key }}" value="{{ $value }}">
+                @endif
+            @endforeach
+            <label for="print-source-language">Bahasa sumber / Source language / 原文语言</label>
+            <select id="print-source-language" name="source_language" onchange="this.form.submit()">
+                <option value="id" @selected(($translations['source'] ?? 'id') === 'id')>Indonesia</option>
+                <option value="en" @selected(($translations['source'] ?? 'id') === 'en')>English</option>
+                <option value="zh_CN" @selected(($translations['source'] ?? 'id') === 'zh_CN')>简体中文</option>
+            </select>
+        </form>
+        @if(!empty($translations['fields']) && !$translations['complete'])
+            <p role="status">Sebagian terjemahan belum tersedia. Teks asli tetap tercantum di dokumen.</p>
+        @endif
         <p id="reference-error" class="reference-error" role="alert" hidden></p>
     </div>
     <main id="printArea" data-form="{{ $form }}"></main>
@@ -22,6 +38,7 @@
             files: @js($attachments->all()),
             logo: @js(asset('payment-plan/mgi-logo.png')),
             portraitSettlement: @js($portraitSettlement ?? false),
+            translations: @js($translations ?? null),
         });
     </script>
 </body>

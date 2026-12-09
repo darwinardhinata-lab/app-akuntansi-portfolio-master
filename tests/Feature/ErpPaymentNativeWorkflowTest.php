@@ -118,7 +118,19 @@ class ErpPaymentNativeWorkflowTest extends TestCase
         $this->get(route('payment.index'))->assertOk()->assertSee('Contoh tagihan ERP')
             ->assertSee('Cetak Form Pengajuan')->assertSee($requestForm)
             ->assertDontSee('Cetak Settlement')->assertDontSee('Siapkan Batch Pembayaran');
-        $this->get($requestForm)->assertOk()->assertSee('Application Report Form');
+        config([
+            'payment_plan_erp.translation.enabled' => true,
+            'payment_plan_erp.translation.url' => 'http://mgi-libretranslate.railway.internal:5000',
+        ]);
+        \Illuminate\Support\Facades\Http::fake(static function (\Illuminate\Http\Client\Request $request) {
+            $prefix = $request['target'] === 'zh' ? '译文 ' : 'Translation ';
+            return \Illuminate\Support\Facades\Http::response([
+                'translatedText' => array_map(static fn ($text) => $prefix.$text, $request['q']),
+            ]);
+        });
+        $this->get($requestForm)->assertOk()->assertSee('Application Report Form')
+            ->assertViewHas('translations', static fn ($value) => $value['complete']
+                && str_starts_with($value['fields']['subject']['zh_CN'], '译文'));
         $this->assertDatabaseHas('erp_payment_workflows', [
             'payment_id' => $payment->id_payment, 'request_status' => 'submitted', 'batch_id' => null,
         ]);
@@ -145,7 +157,9 @@ class ErpPaymentNativeWorkflowTest extends TestCase
         $batch = DB::table('erp_payment_batches')->sole();
         $this->postJson(route('payment.erp.batch.store'), $batchInput)->assertUnprocessable();
         $this->assertDatabaseCount('erp_payment_batches', 1);
-        $this->get($form)->assertOk()->assertSee('Bank uji')->assertSee('Settlement Form')->assertSee('portraitSettlement: true');
+        $this->get($form)->assertOk()->assertSee('Bank uji')->assertSee('Settlement Form')->assertSee('portraitSettlement: true')
+            ->assertViewHas('translations', static fn ($value) => $value['complete']
+                && str_starts_with($value['fields']['line-0']['en'], 'Translation'));
         $this->get(route('payment.erp.batch', ['batch' => $batch->id, 'print' => 1]))->assertOk()->assertSee('200,50')->assertSee('Mandiri IDR 3')->assertSee('Mandiri USD 2')
             ->assertSee('799,50');
         $balances = json_decode($batch->bank_balance_snapshot, true, 512, JSON_THROW_ON_ERROR);

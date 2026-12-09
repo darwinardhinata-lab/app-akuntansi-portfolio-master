@@ -16,15 +16,25 @@ const date = (value, header = false) => {
         : `<span class="reference-date">${y} Tahun/Years 年 ${m} Bulan/Month/月 ${d} Hari/Days/日</span>`;
 };
 
-function requestForm(p, files) {
+const printLanguages = [
+    ['id', 'id', 'Indonesia', 'Terjemahan belum tersedia'],
+    ['en', 'en', 'English', 'Translation unavailable'],
+    ['zh_CN', 'zh-CN', '简体中文', '暂无译文'],
+];
+const previewText = (translations, field, original) => {
+    const row = translations?.fields?.[field];
+    return row ? printLanguages.map(([key]) => row[key]).filter(Boolean) : parts(original);
+};
+
+function requestForm(p, files, translations) {
     const images = files.filter(file => file.image).slice(0, 2);
-    const subjects = parts(p.subject);
-    const purposes = parts(p.purpose);
+    const subjects = previewText(translations, 'subject', p.subject);
+    const purposes = previewText(translations, 'purpose', p.purpose);
     const brief = (values, limit) => values.map(value => escape(value.slice(0, limit) + (value.length > limit ? '…' : '')));
     const subject = brief(subjects, 84).map(value => `<div>${value}</div>`).join('');
     const purposeLimit = images.length ? 100 : 500;
     const purpose = brief(purposes, purposeLimit).join('　');
-    const appendix = files.length > images.length || subjects.some(value => value.length > 84)
+    const appendix = Boolean(Object.keys(translations?.fields || {}).length) || files.length > images.length || subjects.some(value => value.length > 84)
         || purposes.some(value => value.length > purposeLimit);
     const department = /^(admin_hr|administrasi|administration|hrd)$/i.test(p.department)
         ? '<span>Dept.</span><span>Administrasi/Department</span><span>of Administration/行政部</span>'
@@ -51,13 +61,13 @@ function requestForm(p, files) {
                         <td><span>Departemen Pemohon/</span><span>Applicant Department</span><span>/请示日期</span></td>
                         <td>${date(p.requestDate, true)}</td>
                     </tr>
-                    <tr class="request-subject-row"><td><div>Perihal / Subjek</div><div>主　题</div></td><td colspan="3">${subject}</td></tr>
+                    <tr class="request-subject-row"><td><div>Perihal / Subject</div><div>主　题</div></td><td colspan="3">${subject}</td></tr>
                     <tr><td colspan="4" class="request-body-cell"><div class="reference-request-body">
                         <div class="request-content">
-                            <p>Dear President director,</p>
+                            <p>Kepada Direktur Utama / Dear President Director / 致总经理：</p>
                             <p>${purpose}</p>
-                            <p>${p.stage === 'dp' ? 'Total DP Amount 首付款总额' : 'Total Amount 总额'} <mark>${escape(p.currency)} ${number(p.amount)}</mark></p>
-                            <p>Please advise whether this is appropriate / 妥否，请批示。</p>
+                            <p>${p.stage === 'dp' ? 'Total Uang Muka / Total DP Amount / 首付款总额' : 'Jumlah Total / Total Amount / 总额'} <mark>${escape(p.currency)} ${number(p.amount)}</mark></p>
+                            <p>Mohon persetujuan / Kindly review and approve / 妥否，请批示。</p>
                         </div>
                         ${appendix ? '<div class="request-continuation">Rincian lengkap di lampiran / See supporting details / 详见附件</div>' : ''}
                         ${images.length ? `<div class="request-inline-images ${images.length === 1 ? 'single' : ''}">
@@ -129,17 +139,18 @@ function paymentRequester(payment) {
     return [payment.createdName, time].filter(Boolean).join(' · ');
 }
 
-function settlementForm(p, files, logo) {
+function settlementForm(p, files, logo, translations) {
     const s = p.settlement;
     const voucher = s.number || p.doc || '—';
     const invoice = s.invoiceNumber || p.invoice || '—';
     const [year, month, day] = (s.businessDate || p.requestDate || '').split('-');
     const bankFiles = files.filter(file => file.kind === 'request' || file.kind === 'settlement');
     const details = s.lines || p.lines || [];
-    const narrative = [parts(p.purpose).join(' / '), 'Perihal / subjek / Subject / 主题: ' + parts(p.subject).join(' / ')];
+    const narrative = [previewText(translations, 'purpose', p.purpose).join(' / '),
+        'Perihal / Subject / 主题: ' + previewText(translations, 'subject', p.subject).join(' / ')];
     const line = details[0];
     if (line) {
-        narrative.push(`1. ${parts(line.description).join(' / ')} · Kuantitas / Quantity / 数量: ${line.qty ?? '—'} · Harga satuan / Unit price / 单价: ${line.unitPrice == null && line.amount == null ? '—' : money(line.unitPrice ?? line.amount, p.currency)} · Jumlah baris / Line total / 明细金额: ${money(line.total ?? line.amount, p.currency)}`);
+        narrative.push(`1. ${previewText(translations, 'line-0', line.description).join(' / ')} · Kuantitas / Quantity / 数量: ${line.qty ?? '—'} · Harga satuan / Unit price / 单价: ${line.unitPrice == null && line.amount == null ? '—' : money(line.unitPrice ?? line.amount, p.currency)} · Jumlah baris / Line total / 明细金额: ${money(line.total ?? line.amount, p.currency)}`);
     }
     if (details.length > 1) narrative.push('Rincian di lampiran / See annex / 详见附件');
     const narrativeText = narrative.join(' · ');
@@ -213,7 +224,39 @@ function fullDetails(payment, request, files) {
     return { text, appendixFiles };
 }
 
-export async function showReferenceForm({ form, payment, files, logo, portraitSettlement = false }) {
+function translationPages(translations, payment) {
+    const fields = Object.entries(translations?.fields || {});
+    if (!fields.length) return '';
+    const titles = {
+        department: 'Divisi / Department / 部门',
+        subject: 'Perihal / Subject / 主题',
+        purpose: 'Tujuan / Purpose / 用途',
+    };
+    const sections = [];
+    for (const [key, values] of fields) {
+        const heading = titles[key] || 'Item / Item / 明细 ' + (Number(key.slice(5)) + 1);
+        const texts = printLanguages.map(([locale]) => Array.from(values[locale] || ''));
+        const pages = Math.max(1, ...texts.map(chars => Math.ceil(chars.length / 440)));
+        for (let page = 0; page < pages; page++) {
+            const lines = printLanguages.map(([locale, lang, title, missing], i) => {
+                const segment = texts[i].slice(page * 440, (page + 1) * 440).join('');
+                if (!segment && page > 0) return '';
+                return `<p lang="${lang}" class="translation-line"><strong>${title}</strong> ${escape(segment || missing)}</p>`;
+            }).join('');
+            const continuation = pages > 1 ? ` · ${page + 1}/${pages}` : '';
+            sections.push(`<section class="translation-section"><h3>${heading}${continuation}</h3>${lines}</section>`);
+        }
+    }
+    const sheets = [];
+    for (let i = 0; i < sections.length; i += 2) {
+        sheets.push(`<article class="printsheet reference-annex reference-translations">
+            <h2>Rincian Tiga Bahasa / Trilingual Details / 三语明细</h2>
+            <p>${escape(payment.doc)}</p>${sections.slice(i, i + 2).join('')}</article>`);
+    }
+    return sheets.join('');
+}
+
+export async function showReferenceForm({ form, payment, files, logo, portraitSettlement = false, translations = null }) {
     const area = document.getElementById('printArea');
     const button = document.getElementById('print-form');
     const error = document.getElementById('reference-error');
@@ -223,7 +266,8 @@ export async function showReferenceForm({ form, payment, files, logo, portraitSe
     for (let offset = 0; offset < appendixFiles.length; offset += 4) {
         annex += attachments(payment, appendixFiles.slice(offset, offset + 4), logo);
     }
-    area.innerHTML = (request ? requestForm(payment, files) : settlementForm(payment, files, logo)) + text + annex;
+    area.innerHTML = (request ? requestForm(payment, files, translations) : settlementForm(payment, files, logo, translations))
+        + text + translationPages(translations, payment) + annex;
     if (portraitSettlement && !request) {
         for (const sheet of [...area.children]) {
             const page = document.createElement('div');

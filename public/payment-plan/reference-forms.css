@@ -231,3 +231,5 @@ body { margin: 16px; color: #111; }
         width: 260.9mm;
     }
 }
+
+.reference-translations .translation-section{margin:3mm 0;break-inside:avoid}.reference-translations h3{font-size:10pt;margin:1.5mm 0}.reference-translations .translation-line{margin:1mm 0;white-space:pre-wrap;overflow-wrap:anywhere}.reference-translations .translation-line strong{margin-inline-end:2mm}

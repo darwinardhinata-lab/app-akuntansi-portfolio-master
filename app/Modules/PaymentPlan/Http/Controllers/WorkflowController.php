@@ -185,7 +185,10 @@ final class WorkflowController extends Controller
         ]);
         $payment['department'] = $department;
 
-        return response()->view('payment_plan.reference_print', compact('form', 'payment', 'attachments'))
+        $translations = app(\App\Services\PaymentPrintTranslations::class)
+            ->forPrint($payment, $companyId, request()->string('source_language', 'id')->value());
+
+        return response()->view('payment_plan.reference_print', compact('form', 'payment', 'attachments', 'translations'))
             ->header('Cache-Control', 'private, no-store')->header('X-Content-Type-Options', 'nosniff');
     }
 

@@ -178,8 +178,12 @@ final class Controller extends BaseController
             ];
         })->concat($attachments)->values();
 
+        $translations = app(\App\Services\PaymentPrintTranslations::class)
+            ->forPrint($data, (int) $actor['company'], $request->string('source_language', 'id')->value());
+
         return response()->view('payment_plan.reference_print', [
             'payment' => $data, 'attachments' => $attachments, 'form' => $form, 'portraitSettlement' => true,
+            'translations' => $translations,
         ])->header('Cache-Control', 'private, no-store')->header('X-Content-Type-Options', 'nosniff');
     }
 
