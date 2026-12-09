@@ -230,10 +230,16 @@ final class Workflow
 
     public function fingerprint(PaymentPlan $payment): string
     {
-        return hash('sha256', json_encode([
+        $inputs = [
             $this->paymentData($payment),
             $payment->details->sortBy('id_detail')->pluck('bukti_file', 'id_detail')->all(),
-        ], JSON_THROW_ON_ERROR));
+        ];
+        $attachments = app(RequestAttachments::class)->forPayment($payment->id_payment);
+        if ($attachments->isNotEmpty()) {
+            $inputs[] = $attachments->map(static fn ($file) => [$file->id, $file->name, $file->sha256])->all();
+        }
+
+        return hash('sha256', json_encode($inputs, JSON_THROW_ON_ERROR));
     }
 
     private function batchQuery(int $id, array $actor): Builder

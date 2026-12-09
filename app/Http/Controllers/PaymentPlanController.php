@@ -234,6 +234,8 @@ class PaymentPlanController extends Controller
             $erpWorkflow->authorizeSubmission($actor, $request->integer('id_divisi'));
             $request->merge(['jenis_transaksi' => 'PENDING']);
             $request->validate([
+                'request_attachments' => 'sometimes|array|max:'.\App\Modules\PaymentPlan\Native\RequestAttachments::MAX_FILES,
+                'request_attachments.*' => \App\Modules\PaymentPlan\Native\RequestAttachments::FILE_RULE,
                 'ref_bill_number' => 'nullable|string|max:100',
                 'ref_po_number' => 'nullable|string|max:100',
                 'kategori_payment' => ['required', \Illuminate\Validation\Rule::exists('payment_categories', 'name')->where('is_active', true)],
@@ -395,6 +397,10 @@ class PaymentPlanController extends Controller
 
             if ($erpWorkflow) {
                 $paymentPlan->update($request->only('ref_bill_number', 'ref_po_number'));
+                $attachments = app(\App\Modules\PaymentPlan\Native\RequestAttachments::class);
+                foreach ($request->file('request_attachments', []) as $attachment) {
+                    $attachments->insert($paymentPlan->id_payment, $attachment, $privateFiles);
+                }
                 $erpWorkflow->register($paymentPlan, $actor);
             }
             DB::commit();

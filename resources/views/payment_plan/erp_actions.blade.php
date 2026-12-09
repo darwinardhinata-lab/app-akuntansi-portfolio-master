@@ -1,4 +1,5 @@
-<a class="btn btn-sm btn-outline-primary" href="{{ route('payment.erp.print', [$item->id_payment, 'request']) }}" target="_blank" rel="noopener">Cetak Form Pengajuan</a>
+<a class="btn btn-sm btn-outline-primary" href="{{ route('payment.erp.print', [$item->id_payment, 'request']) }}" target="_blank" rel="noopener">Pratinjau &amp; Cetak Pengajuan</a>
+<a class="btn btn-sm btn-outline-secondary" href="{{ route('payment.erp.request-attachments.index', $item->id_payment) }}">Lampiran</a>
 @php $isCentral = (bool) array_intersect($erpActor['roles'], ['PPL_FINANCE_STAFF', 'PPL_FINANCE_MANAGER', 'PPL_DIRECTOR', 'PPL_GENERAL_MANAGER', 'PPL_ACCOUNTANT']); @endphp
 @if($stage?->batch_id && $isCentral)
     <a class="btn btn-sm btn-outline-secondary" href="{{ route('payment.erp.batch', $stage->batch_id) }}">Lihat Batch</a>

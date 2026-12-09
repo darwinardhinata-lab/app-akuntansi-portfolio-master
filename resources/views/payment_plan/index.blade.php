@@ -65,6 +65,7 @@
             @if(($erpWorkflow ?? null) && session('erp_payment_print_request'))
                 <a class="alert-link ms-2" href="{{ route('payment.erp.print', [session('erp_payment_print_request'), 'request']) }}"
                     target="_blank" rel="noopener">Cetak Form Pengajuan</a>
+                <a class="alert-link ms-2" href="{{ route('payment.erp.request-attachments.index', session('erp_payment_print_request')) }}">Kelola Lampiran</a>
             @endif
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="{{ __('erp.close_btn') }}"></button>
         </div>

@@ -167,6 +167,13 @@ Route::middleware(['auth'])->group(function () {
         });
         Route::get('/requests/{payment}/print/{form}', 'printForm')->whereNumber('payment')
             ->whereIn('form', ['request', 'settlement'])->name('print');
+        Route::prefix('/requests/{payment}/documents')->whereNumber('payment')->name('request-attachments.')->group(function () {
+            Route::get('/', 'requestAttachments')->name('index');
+            Route::post('/', 'requestAttachmentSave')->name('add');
+            Route::get('/{attachment}', 'requestAttachmentPreview')->whereNumber('attachment')->name('preview');
+            Route::patch('/{attachment}', 'requestAttachmentSave')->whereNumber('attachment')->name('replace');
+            Route::delete('/{attachment}', 'requestAttachmentDelete')->whereNumber('attachment')->name('delete');
+        });
         Route::get('/requests/{payment}/attachments/{detail}', 'attachment')
             ->whereNumber(['payment', 'detail'])->name('attachment');
     });

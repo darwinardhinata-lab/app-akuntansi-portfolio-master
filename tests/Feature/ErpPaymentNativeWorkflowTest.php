@@ -353,4 +353,50 @@ class ErpPaymentNativeWorkflowTest extends TestCase
         $staff->companies()->attach($company->id, ['is_default' => true]);
         $this->actingAs($staff)->get(route('payment.create'))->assertForbidden();
     }
+
+    public function test_request_documents_can_be_previewed_replaced_and_deleted_before_approval(): void
+    {
+        config(['payment_plan_erp.enabled' => true, 'platform.legacy_sync_enabled' => false, 'customs.enabled' => false]);
+        Storage::fake('local');
+        $company = Company::create(['code' => 'MGI', 'name' => 'MGI']);
+        $division = MasterDivisi::create(['kode_divisi' => 'ATT-OPS', 'nama_divisi' => 'Operasional Lampiran']);
+        $category = PaymentCategory::active()->where('name', 'PEMBELIAN & OPERASIONAL')->sole();
+        $manager = User::factory()->create(['role' => 'ADMIN']);
+        $director = User::factory()->create(['role' => 'STAFF']);
+        foreach ([$manager, $director] as $actor) {
+            $actor->companies()->attach($company->id, ['is_default' => true]);
+        }
+        $role = Role::create(['code' => Workflow::DIRECTOR, 'name' => 'Director']);
+        $director->platformRoles()->attach($role->id, ['company_id' => $company->id]);
+        $pdf = static fn ($name) => UploadedFile::fake()->createWithContent($name, "%PDF-1.4\n".$name."\n%%EOF");
+        $this->actingAs($manager)->get(route('payment.create'))->assertOk()->assertSee('Lampiran Pengajuan');
+        $this->post(route('payment.store'), [
+            'id_divisi' => $division->id_divisi, 'tgl_pengajuan' => '2026-12-09', 'kategori_payment' => $category->name,
+            'vendor_toko' => 'Vendor Uji', 'penerima_pj' => 'Pemohon Uji',
+            'items' => [['keterangan' => 'Beban', 'nominal' => '10.25']],
+            'request_attachments' => [$pdf('invoice.pdf'), $pdf('nota.pdf')],
+        ])->assertRedirect(route('payment.index'))->assertSessionHasNoErrors();
+        $payment = PaymentPlan::query()->sole()->id_payment;
+        $rows = DB::table('erp_payment_request_attachments')->orderBy('id')->get();
+        $this->assertCount(2, $rows);
+        $first = $rows[0];
+        $args = [$payment, $first->id];
+        $index = route('payment.erp.request-attachments.index', $payment);
+        $preview = route('payment.erp.request-attachments.preview', $args);
+        $replace = route('payment.erp.request-attachments.replace', $args);
+        $delete = route('payment.erp.request-attachments.delete', [$payment, $rows[1]->id]);
+        $print = route('payment.erp.print', [$payment, 'request']);
+        $this->get($index)->assertOk()->assertSee('invoice.pdf')->assertSee('Ganti File');
+        $this->get($preview)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->get($print)->assertOk()->assertSee('invoice.pdf')->assertSee('nota.pdf');
+        $this->actingAs($director)->patch($replace, ['attachment' => $pdf('forbidden.pdf')])->assertForbidden();
+        $this->actingAs($manager)->patch($replace, ['attachment' => $pdf('invoice-revisi.pdf')])->assertRedirect($index);
+        Storage::disk('local')->assertMissing($first->path);
+        $this->delete($delete)->assertRedirect($index);
+        Storage::disk('local')->assertMissing($rows[1]->path);
+        $this->get($print)->assertOk()->assertSee('invoice-revisi.pdf')->assertDontSee('nota.pdf');
+        $this->actingAs($director)->post(route('payment.erp.decision', $payment), ['decision' => 'approve'])->assertRedirect();
+        $this->actingAs($manager)->patch($replace, ['attachment' => $pdf('locked.pdf')])->assertStatus(409);
+        $this->assertDatabaseCount('erp_payment_request_attachments', 1);
+    }
 }

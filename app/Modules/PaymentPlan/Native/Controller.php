@@ -169,9 +169,57 @@ final class Controller extends BaseController
                 ];
             });
 
+        $attachments = app(RequestAttachments::class)->forPayment($payment)->map(static function ($file) use ($payment) {
+            $url = route('payment.erp.request-attachments.preview', [$payment, $file->id], false);
+            return [
+                'name' => $file->name, 'sha256' => $file->sha256, 'kind' => 'request',
+                'date' => substr($file->created_at, 0, 10), 'url' => $url,
+                'image' => str_starts_with($file->mime, 'image/') ? $url : null,
+            ];
+        })->concat($attachments)->values();
+
         return response()->view('payment_plan.reference_print', [
             'payment' => $data, 'attachments' => $attachments, 'form' => $form, 'portraitSettlement' => true,
         ])->header('Cache-Control', 'private, no-store')->header('X-Content-Type-Options', 'nosniff');
+    }
+
+    public function requestAttachments(Request $request, int $payment)
+    {
+        $actor = $this->workflow->actor($request);
+        $row = $this->workflow->visible($actor)->where('payment_id', $payment)->firstOrFail();
+        $record = PaymentPlan::findOrFail($payment);
+        $manager = app(RequestAttachments::class);
+
+        return response()->view('payment_plan.erp_request_attachments', [
+            'payment' => $record, 'files' => $manager->forPayment($payment),
+            'editable' => $manager->canEdit($row, $actor, $request->user()->role === 'ADMIN'),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function requestAttachmentPreview(Request $request, int $payment, int $attachment)
+    {
+        $actor = $this->workflow->actor($request);
+        abort_unless($this->workflow->visible($actor)->where('payment_id', $payment)->exists(), 404);
+        $service = app(RequestAttachments::class);
+        $file = $service->forPayment($payment)->firstWhere('id', $attachment);
+        abort_unless($file, 404);
+
+        return $service->preview($file);
+    }
+
+    public function requestAttachmentSave(Request $request, int $payment, ?int $attachment = null)
+    {
+        $request->validate(['attachment' => RequestAttachments::FILE_RULE]);
+        app(RequestAttachments::class)->change($request, $payment, $attachment, $request->file('attachment'));
+
+        return redirect()->route('payment.erp.request-attachments.index', $payment)->with('success', 'Lampiran tersimpan.');
+    }
+
+    public function requestAttachmentDelete(Request $request, int $payment, int $attachment)
+    {
+        app(RequestAttachments::class)->change($request, $payment, $attachment, null);
+
+        return redirect()->route('payment.erp.request-attachments.index', $payment)->with('success', 'Lampiran dihapus.');
     }
 
     public function attachment(Request $request, int $payment, int $detail)

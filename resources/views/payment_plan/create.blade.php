@@ -187,6 +187,10 @@
 
                 </div>
 
+                @if($erpWorkflow ?? null)
+                    @include('payment_plan.erp_attachment_picker')
+                @endif
+
                 <hr class="mb-4">
 
                 <button type="submit" class="btn btn-success px-4 py-2 fw-bold">
