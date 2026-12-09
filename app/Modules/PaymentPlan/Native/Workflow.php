@@ -43,6 +43,16 @@ final class Workflow
         abort_unless(self::enabled(), 404);
         $company = app(OperationalCompany::class)->authorizeRequest($request);
         $user = $request->user();
+        if ($user->role === 'ADMIN') {
+            return [
+                'id' => $user->id,
+                'company' => $company->id,
+                'divisions' => MasterDivisi::where('status_aktif', true)->pluck('id_divisi')
+                    ->map(static fn ($id) => (int) $id)->all(),
+                'roles' => [self::MANAGER, ...self::CENTRAL],
+            ];
+        }
+
         $roles = $user->platformRoles()->wherePivot('company_id', $company->id)
             ->whereIn('roles.code', [self::MANAGER, ...self::CENTRAL])->pluck('roles.code')->all();
         abort_if($roles === [], 403, 'Role Payment Plan ERP diperlukan.');

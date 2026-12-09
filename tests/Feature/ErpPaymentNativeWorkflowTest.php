@@ -312,4 +312,45 @@ class ErpPaymentNativeWorkflowTest extends TestCase
         $this->assertStringNotContainsString('VENDOR UJI BARU', $this->get($export)->assertOk()->streamedContent());
         $this->get(route('payment.public_form'))->assertNotFound();
     }
+
+    public function test_company_administrator_can_open_all_payment_plan_actions_and_submit_for_active_divisions(): void
+    {
+        config(['payment_plan_erp.enabled' => true, 'payment_plan_erp.accounting_enabled' => true,
+            'platform.legacy_sync_enabled' => false, 'customs.enabled' => false]);
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            DB::connection()->getPdo()->sqliteCreateFunction('DATE_FORMAT', fn ($date, $format) => substr($date, 0, 7), 2);
+        }
+        $company = Company::create(['code' => 'MGI', 'name' => 'MGI']);
+        $finance = MasterDivisi::create(['kode_divisi' => 'FAT-TEST', 'nama_divisi' => 'Finance Aktif']);
+        $warehouse = MasterDivisi::create(['kode_divisi' => 'WH-TEST', 'nama_divisi' => 'Gudang Aktif']);
+        $inactive = MasterDivisi::create(['kode_divisi' => 'OFF-TEST', 'nama_divisi' => 'Divisi Diarsipkan', 'status_aktif' => false]);
+        $admin = User::factory()->create(['role' => 'ADMIN', 'id_divisi' => null]);
+        $this->actingAs($admin)->get(route('payment.create'))->assertStatus(409);
+        $admin->companies()->attach($company->id, ['is_default' => true]);
+
+        $this->get(route('payment.index'))->assertOk()
+            ->assertSee(route('payment.create'))->assertSee(route('payment.erp.employee'))
+            ->assertSee(route('payment.erp.batch.create'))->assertSee(route('payment.index', ['status_payment' => 'paid']));
+        $this->get(route('payment.create'))->assertOk()->assertSee('Finance Aktif')->assertSee('Gudang Aktif')
+            ->assertDontSee('Divisi Diarsipkan');
+        $this->get(route('payment.erp.template'))->assertOk();
+        $this->get(route('payment.erp.employee'))->assertOk()->assertSee('Form Karyawan');
+        $this->get(route('payment.erp.batch.create'))->assertOk();
+        $category = PaymentCategory::active()->where('name', 'PEMBELIAN & OPERASIONAL')->sole();
+        $payload = [
+            'id_divisi' => $warehouse->id_divisi, 'tgl_pengajuan' => '2026-12-09', 'kategori_payment' => $category->name,
+            'vendor_toko' => 'Vendor Uji Admin', 'penerima_pj' => 'Pemohon Uji',
+            'items' => [['keterangan' => 'Beban Uji', 'nominal' => '10.25']],
+        ];
+        $this->post(route('payment.store'), $payload)->assertRedirect(route('payment.index'))->assertSessionHasNoErrors();
+        $payment = PaymentPlan::query()->sole();
+        $this->assertSame($warehouse->id_divisi, (int) $payment->id_divisi);
+        $this->assertDatabaseHas('erp_payment_workflows', ['payment_id' => $payment->id_payment, 'requester_id' => $admin->id]);
+        $this->postJson(route('payment.store'), array_replace($payload, ['id_divisi' => $inactive->id_divisi]))->assertForbidden();
+        $this->postJson(route('payment.erp.decision', $payment->id_payment), ['decision' => 'approve'])->assertForbidden();
+
+        $staff = User::factory()->create(['role' => 'STAFF', 'id_divisi' => $finance->id_divisi]);
+        $staff->companies()->attach($company->id, ['is_default' => true]);
+        $this->actingAs($staff)->get(route('payment.create'))->assertForbidden();
+    }
 }
