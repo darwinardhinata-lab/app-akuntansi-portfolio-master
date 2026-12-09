@@ -21,6 +21,7 @@
             payment: @js($payment),
             files: @js($attachments->all()),
             logo: @js(asset('payment-plan/mgi-logo.png')),
+            portraitSettlement: @js($portraitSettlement ?? false),
         });
     </script>
 </body>

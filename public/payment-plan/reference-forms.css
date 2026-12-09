@@ -197,3 +197,37 @@ body { margin: 16px; color: #111; }
 @media print {
     .printsheet.reference-settlement { zoom: .95; }
 }
+
+@page erp-settlement-portrait { size: letter portrait; margin: 0; }
+@media print {
+    .erp-rotated-print-page {
+        page: erp-settlement-portrait;
+        position: relative;
+        width: 215.9mm;
+        height: 279.35mm;
+        overflow: clip;
+        contain: strict;
+        break-after: page;
+    }
+    .erp-rotated-print-page:last-child { break-after: auto; }
+    .printsheet.reference-settlement, .printsheet.attachmentappendix, .printsheet.reference-annex {
+        box-sizing: border-box;
+    }
+    .erp-rotated-print-page > .printsheet {
+        page: auto;
+        position: absolute;
+        transform-origin: top left;
+        transform: translate(19mm, 270mm) rotate(-90deg);
+        break-before: auto;
+        margin: 0;
+    }
+    .erp-rotated-print-page > .reference-settlement {
+        inset: 0 auto auto 0;
+        zoom: 1;
+        transform: translate(18.5mm, 270mm) rotate(-90deg) scale(.945);
+    }
+    .erp-rotated-print-page > :is(.attachmentappendix, .reference-annex) {
+        inset: 0 auto auto 0;
+        width: 260.9mm;
+    }
+}

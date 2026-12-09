@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\PaymentPlan;
+use App\Modules\PaymentPlan\Native\Workflow as ErpPaymentWorkflow;
+use Illuminate\Support\Facades\Storage;
 use App\Models\MasterDivisi;
 use App\Models\Account;
 use App\Models\JournalDetail;
@@ -53,7 +55,7 @@ class PaymentPlanController extends Controller
 
     public function index(Request $request)
     {
-        if (\App\Modules\PaymentPlan\Http\Controllers\WorkflowController::isPrimary()) {
+        if (! ErpPaymentWorkflow::enabled() && \App\Modules\PaymentPlan\Http\Controllers\WorkflowController::isPrimary()) {
             return app(\App\Modules\PaymentPlan\Http\Controllers\WorkflowController::class)->workspace($request);
         }
 
@@ -62,6 +64,10 @@ class PaymentPlanController extends Controller
 
     public function legacyIndex(Request $request)
     {
+        $erpWorkflow = ErpPaymentWorkflow::enabled() ? app(ErpPaymentWorkflow::class) : null;
+        $erpActor = $erpWorkflow?->actor($request);
+        $erpVisible = $erpWorkflow?->visible($erpActor);
+        $erpHistory = $erpWorkflow && $request->routeIs('payment.legacy');
         $search = $request->input('search');
         $start_date = $request->input('start_date');
         $end_date = $request->input('end_date');
@@ -84,7 +90,7 @@ class PaymentPlanController extends Controller
             ->when($filter_divisi, function ($query) use ($filter_divisi) {
                 $query->where('id_divisi', $filter_divisi);
             })
-            ->when($filter_status, function ($query) use ($filter_status) {
+            ->when($filter_status && (! $erpWorkflow || $erpHistory), function ($query) use ($filter_status) {
                 $query->where('status_payment', $filter_status);
             })
             ->when($filter_kategori, function ($query) use ($filter_kategori) {
@@ -93,7 +99,23 @@ class PaymentPlanController extends Controller
             ->orderBy('tgl_pengajuan', 'desc')
             ->orderBy('id_payment', 'desc');
 
+        if ($erpHistory) {
+            $paymentPlansQuery->whereNotIn('id_payment', DB::table('erp_payment_workflows')->select('payment_id'));
+            if (! array_intersect($erpActor['roles'], [
+                ErpPaymentWorkflow::FINANCE, ErpPaymentWorkflow::FINANCE_MANAGER, ErpPaymentWorkflow::DIRECTOR,
+                ErpPaymentWorkflow::GM, ErpPaymentWorkflow::ACCOUNTANT,
+            ])) {
+                $paymentPlansQuery->whereIn('id_divisi', $erpActor['divisions']);
+            }
+        } elseif ($erpVisible) {
+            $paymentPlansQuery->whereIn('id_payment', $erpWorkflow->stage(clone $erpVisible, $filter_status)->select('payment_id'));
+        }
         $payment_plans = $paymentPlansQuery->paginate(50)->withQueryString();
+        $erpStages = $erpVisible
+            ? $erpVisible->leftJoin('erp_payment_batches as batch', 'batch.id', '=', 'erp_payment_workflows.batch_id')
+                ->whereIn('payment_id', $payment_plans->pluck('id_payment'))
+                ->get(['erp_payment_workflows.*', 'batch.director_approved_at', 'batch.authorized_at', 'batch.funding_account'])->keyBy('payment_id')
+            : collect();
 
         $currentMonth = date('m');
         $currentYear = date('Y');
@@ -107,35 +129,84 @@ class PaymentPlanController extends Controller
             ->when($filter_divisi, fn($q) => $q->where('id_divisi', $filter_divisi))
             ->when($filter_kategori, fn($q) => $q->where('kategori_payment', $filter_kategori));
 
+        if ($erpHistory) {
+            $statsQuery->whereNotIn('id_payment', DB::table('erp_payment_workflows')->select('payment_id'));
+            if (! array_intersect($erpActor['roles'], [
+                ErpPaymentWorkflow::FINANCE, ErpPaymentWorkflow::FINANCE_MANAGER, ErpPaymentWorkflow::DIRECTOR,
+                ErpPaymentWorkflow::GM, ErpPaymentWorkflow::ACCOUNTANT,
+            ])) {
+                $statsQuery->whereIn('id_divisi', $erpActor['divisions']);
+            }
+        } elseif ($erpVisible) {
+            $statsQuery->whereIn('id_payment', $erpWorkflow->visible($erpActor)->select('payment_id'));
+        }
+
+        $approvedQuery = clone $statsQuery;
+        $pendingQuery = clone $statsQuery;
+        if ($erpVisible && ! $erpHistory) {
+            $approvedIds = $erpWorkflow->stage($erpWorkflow->visible($erpActor), 'authorized')->select('payment_id');
+            $approvedQuery->whereIn('id_payment', $approvedIds);
+            $pendingQuery->whereNotIn('id_payment', clone $approvedIds)
+                ->whereNotIn('id_payment', $erpWorkflow->stage($erpWorkflow->visible($erpActor), 'rejected')->select('payment_id'));
+        } else {
+            $approvedQuery->whereIn('status_payment', ['APPROVED', 'PAID', 'POSTED']);
+            $pendingQuery->where('status_payment', 'PENGAJUAN');
+        }
+
         $stats = [
             'total_nominal_bulan' => (float) (clone $statsQuery)->sum(DB::raw('COALESCE(nominal_aktual, nominal)')),
-            'total_approved'      => (float) (clone $statsQuery)->whereIn('status_payment', ['APPROVED', 'PAID', 'POSTED'])->sum(DB::raw('COALESCE(nominal_aktual, nominal)')),
-            'total_pending'       => (float) (clone $statsQuery)->where('status_payment', 'PENGAJUAN')->sum(DB::raw('COALESCE(nominal_aktual, nominal)')),
+            'total_approved'      => (float) $approvedQuery->sum(DB::raw('COALESCE(nominal_aktual, nominal)')),
+            'total_pending'       => (float) $pendingQuery->sum(DB::raw('COALESCE(nominal_aktual, nominal)')),
             'total_count'         => (int) (clone $statsQuery)->count(),
         ];
 
-        $master_divisi = MasterDivisi::where('status_aktif', 1)->orderBy('nama_divisi', 'asc')->get();
+        $managerScope = $erpActor && ! array_intersect($erpActor['roles'], [
+            ErpPaymentWorkflow::FINANCE, ErpPaymentWorkflow::FINANCE_MANAGER, ErpPaymentWorkflow::DIRECTOR,
+            ErpPaymentWorkflow::GM, ErpPaymentWorkflow::ACCOUNTANT,
+        ]);
+        $master_divisi = MasterDivisi::where('status_aktif', 1)
+            ->when($managerScope, fn ($query) => $query->whereKey($erpActor['divisions']))
+            ->orderBy('nama_divisi', 'asc')->get();
         $payment_categories = PaymentCategory::active()->orderBy('name', 'asc')->get();
 
         return view('payment_plan.index', compact(
             'payment_plans', 'search', 'start_date', 'end_date',
             'filter_divisi', 'filter_status', 'filter_kategori',
-            'master_divisi', 'payment_categories', 'stats'
+            'master_divisi', 'payment_categories', 'stats', 'erpActor', 'erpStages', 'erpWorkflow', 'erpHistory'
         ));
     }
 
-    public function create()
+    public function create(Request $request)
     {
-        $divisi = MasterDivisi::where('status_aktif', 1)->orderBy('nama_divisi', 'asc')->get();
+        $erpWorkflow = ErpPaymentWorkflow::enabled() ? app(ErpPaymentWorkflow::class) : null;
+        $actor = $erpWorkflow?->actor($request);
+        if ($erpWorkflow) {
+            $erpWorkflow->authorizeSubmission($actor);
+        }
+        $divisi = MasterDivisi::where('status_aktif', 1)->when($actor, fn ($query) =>
+            $query->whereKey($actor['divisions']))->orderBy('nama_divisi', 'asc')->get();
         $purchaseOrders = PurchaseOrder::whereIn('status', ['APPROVED', 'PARTIAL', 'RECEIVED'])
             ->orderBy('transaction_date', 'desc')->get();
         $payment_categories = PaymentCategory::active()->orderBy('name', 'asc')->get();
 
-        return view('payment_plan.create', compact('divisi', 'purchaseOrders', 'payment_categories'));
+        return view('payment_plan.create', compact('divisi', 'purchaseOrders', 'payment_categories', 'erpWorkflow'));
     }
 
     public function store(Request $request)
     {
+        $erpWorkflow = ErpPaymentWorkflow::enabled() ? app(ErpPaymentWorkflow::class) : null;
+        $actor = $erpWorkflow?->actor($request);
+        if ($erpWorkflow) {
+            $erpWorkflow->authorizeSubmission($actor, $request->integer('id_divisi'));
+            $request->merge(['jenis_transaksi' => 'PENDING']);
+            $request->validate([
+                'ref_bill_number' => 'nullable|string|max:100',
+                'ref_po_number' => 'nullable|string|max:100',
+                'kategori_payment' => ['required', \Illuminate\Validation\Rule::exists('payment_categories', 'name')->where('is_active', true)],
+                'id_divisi' => ['required', \Illuminate\Validation\Rule::exists('master_divisi', 'id_divisi')->where('status_aktif', true)],
+            ]);
+        }
+
         if ($request->filled('jenis_transaksi') && $request->jenis_transaksi !== 'PENDING') {
             \App\Support\PaymentFundingAccount::resolve($request->jenis_transaksi);
         }
@@ -160,6 +231,8 @@ class PaymentPlanController extends Controller
             'items.*.bukti_file' => 'nullable|file|mimes:jpg,jpeg,png,pdf|max:5120',
         ]);
 
+        $privateFiles = [];
+        $committed = false;
         DB::beginTransaction();
 
         try {
@@ -192,7 +265,15 @@ class PaymentPlanController extends Controller
                 if ($request->hasFile("items.$idx.bukti_file")) {
                     $file = $request->file("items.$idx.bukti_file");
                     $filename = time() . '_' . $idx . '_' . preg_replace('/[^a-zA-Z0-9_.]/', '', $file->getClientOriginalName());
-                    $filePath = $file->storeAs('bukti_payment', $filename, 'public');
+                    if ($erpWorkflow) {
+                        $filePath = $file->storeAs('erp-payment', \Illuminate\Support\Str::uuid().'_'.$filename, 'local');
+                        if (! $filePath) {
+                            throw new \RuntimeException('Lampiran tidak tersimpan.');
+                        }
+                        $privateFiles[] = $filePath;
+                    } else {
+                        $filePath = $file->storeAs('bukti_payment', $filename, 'public');
+                    }
                 }
 
                 $qty = $item['qty'] ?? 1;
@@ -217,7 +298,7 @@ class PaymentPlanController extends Controller
 
             // FIX #4: Gunakan PO asli jika disediakan, fallback ke sintetis untuk backward compatibility
             $realPoNumber = $request->input('ref_po_number');
-            if ($request->kategori_payment === 'PEMBELIAN PERSEDIAAN (UANG MUKA)' && $request->has('po_details')) {
+            if (! $erpWorkflow && $request->kategori_payment === 'PEMBELIAN PERSEDIAAN (UANG MUKA)' && $request->has('po_details')) {
                 $subTotalPO = 0;
                 foreach ($request->po_details as $det) {
                     if (isset($det['qty']) && $det['qty'] > 0) {
@@ -278,19 +359,31 @@ class PaymentPlanController extends Controller
                 }
             }
 
+            if ($erpWorkflow) {
+                $paymentPlan->update($request->only('ref_bill_number', 'ref_po_number'));
+                $erpWorkflow->register($paymentPlan, $actor);
+            }
             DB::commit();
+            $committed = true;
             SystemLog::record('CREATE', 'Payment Plan', 'Menambahkan pengajuan: ' . $no_transaksi . ' - ' . $request->vendor_toko . ' (' . count($request->items) . ' item)');
 
-            return redirect()->route('payment.index')->with('success', "Pengajuan Berhasil Disimpan dengan No: {$no_transaksi}");
+            $response = redirect()->route('payment.index')
+                ->with('success', "Pengajuan Berhasil Disimpan dengan No: {$no_transaksi}");
+
+            return $erpWorkflow ? $response->with('erp_payment_print_request', $paymentPlan->id_payment) : $response;
 
         } catch (\Exception $e) {
             DB::rollBack();
+            if (! $committed && $privateFiles) {
+                Storage::disk('local')->delete($privateFiles);
+            }
             return redirect()->back()->with('error', 'Gagal memproses pengajuan: ' . $e->getMessage());
         }
     }
 
     public function edit($id)
     {
+        abort_if(ErpPaymentWorkflow::enabled(), 404);
         $data = PaymentPlan::where('id_payment', $id)->first();
         if (!$data) {
             return redirect()->route('payment.index')->with('error', 'Data tidak ditemukan!');
@@ -302,6 +395,7 @@ class PaymentPlanController extends Controller
 
     public function update(Request $request, $id)
     {
+        abort_if(ErpPaymentWorkflow::enabled(), 404);
         if ($request->filled('jenis_transaksi') && $request->jenis_transaksi !== 'PENDING') {
             \App\Support\PaymentFundingAccount::resolve($request->jenis_transaksi);
         }
@@ -427,6 +521,7 @@ class PaymentPlanController extends Controller
 
     public function destroy($id)
     {
+        abort_if(ErpPaymentWorkflow::enabled(), 404);
         $current = PaymentPlan::with('details')->where('id_payment', $id)->first();
         if (!$current) {
             return redirect()->back()->with('error', 'Data tidak ditemukan!');
@@ -481,6 +576,7 @@ class PaymentPlanController extends Controller
 
     public function setCoa(Request $request, $id)
     {
+        abort_if(ErpPaymentWorkflow::enabled(), 404);
         $request->validate(['id_akun' => 'required']);
         $current = PaymentPlan::where('id_payment', $id)->first();
         if (!$current) {
@@ -502,6 +598,7 @@ class PaymentPlanController extends Controller
 
     public function updateStatus(Request $request, $id)
     {
+        abort_if(ErpPaymentWorkflow::enabled(), 404);
         $request->validate([
             'status_payment' => 'required|in:PENGAJUAN,APPROVED,REJECTED,PAID,POSTED'
         ]);
@@ -534,6 +631,7 @@ class PaymentPlanController extends Controller
 
     public function postJournal(Request $request)
     {
+        abort_if(ErpPaymentWorkflow::enabled(), 404);
         $no_transaksis = explode(',', $request->selected_ids);
 
         if (empty($no_transaksis[0])) {
@@ -724,6 +822,7 @@ class PaymentPlanController extends Controller
 
     public function importCsv(Request $request)
     {
+        abort_if(ErpPaymentWorkflow::enabled(), 404);
         set_time_limit(300);
         ini_set('auto_detect_line_endings', true);
         $request->validate(['file_csv' => 'required|file', 'number_format' => 'nullable|in:id,en']);
@@ -922,6 +1021,7 @@ class PaymentPlanController extends Controller
 
     public function publicForm()
     {
+        abort_if(ErpPaymentWorkflow::enabled(), 404);
         $divisi = MasterDivisi::where('status_aktif', 1)->orderBy('nama_divisi', 'asc')->get();
         $payment_categories = PaymentCategory::active()->orderBy('name', 'asc')->get();
         $companyProfile = \App\Models\CompanyProfile::first();
@@ -930,6 +1030,7 @@ class PaymentPlanController extends Controller
 
     public function publicStore(Request $request)
     {
+        abort_if(ErpPaymentWorkflow::enabled(), 404);
         $request->validate([
             'id_divisi' => 'required|exists:master_divisi,id_divisi',
             'tgl_pengajuan' => 'required|date',
@@ -1009,6 +1110,7 @@ class PaymentPlanController extends Controller
 
     public function setRekening(Request $request, $id)
     {
+        abort_if(ErpPaymentWorkflow::enabled(), 404);
         $request->validate(['jenis_transaksi' => 'required|string']);
         \App\Support\PaymentFundingAccount::resolve($request->jenis_transaksi);
 
@@ -1193,6 +1295,7 @@ class PaymentPlanController extends Controller
 
     public function exportManualWorklist(Request $request)
     {
+        abort_if(ErpPaymentWorkflow::enabled(), 404);
         $rows = $this->resolveExportBaseQuery($request)
             ->whereHas('paymentCategory', function ($q) {
                 $q->where('cash_bank_flow', 'MANUAL_HUTANG');
@@ -1217,6 +1320,7 @@ class PaymentPlanController extends Controller
      */
     public function exportKasBank(Request $request)
     {
+        abort_if(ErpPaymentWorkflow::enabled(), 404);
         $rows = $this->resolveExportBaseQuery($request)
             ->whereHas('paymentCategory', function ($q) {
                 $q->where('cash_bank_flow', 'KAS_BANK');

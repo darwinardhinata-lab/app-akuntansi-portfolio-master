@@ -12,6 +12,12 @@
             <p class="text-muted small mb-0">{{ __('erp.manage_payment_submission_journal') }}</p>
         </div>
         <div class="d-flex flex-wrap gap-2">
+            @if($erpWorkflow ?? null)
+                <a href="{{ route($erpHistory ? 'payment.index' : 'payment.legacy') }}" class="btn btn-outline-secondary">{{ $erpHistory ? 'Kembali ke Payment Plan' : 'Riwayat Payment Plan ERP' }}</a>
+                @if(! $erpHistory && $erpWorkflow->canMake($erpActor))
+                    <a href="{{ route('payment.erp.batch.create') }}" class="btn btn-success fw-bold px-3">Siapkan Batch Pembayaran</a>
+                @endif
+            @else
             <div class="btn-group flex-grow-1 flex-md-grow-0">
                 <button type="button" class="btn btn-success fw-bold px-3 shadow-sm dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
                     <i class="fa-solid fa-file-export me-1"></i> Export
@@ -36,18 +42,27 @@
             <button type="button" class="btn btn-info text-white fw-bold px-3 shadow-sm flex-grow-1 flex-md-grow-0" data-bs-toggle="modal" data-bs-target="#modalImport">
                 <i class="fa-solid fa-file-import me-1"></i> {{ __('erp.import_csv_btn') }}
             </button>
+            @endif
+            @if(!($erpWorkflow ?? null) || in_array(\App\Modules\PaymentPlan\Native\Workflow::MANAGER, $erpActor['roles'], true))
             <a href="{{ route('payment.create') }}" class="btn btn-primary fw-bold px-3 shadow-sm flex-grow-1 flex-md-grow-0">
                 <i class="fa-solid fa-plus me-1"></i> {{ __('erp.create_manual_btn') }}
             </a>
+            @endif
+            @if(!($erpWorkflow ?? null))
             <a href="{{ route('payment.public_form') }}" target="_blank" class="btn btn-warning fw-bold px-3 shadow-sm flex-grow-1 flex-md-grow-0">
                 <i class="fa-solid fa-users me-1"></i> Form Karyawan
             </a>
+            @endif
         </div>
     </div>
 
     @if(session('success'))
         <div class="alert alert-success alert-dismissible fade show shadow-sm" role="alert">
             <strong><i class="fas fa-check-circle"></i> {{ __('erp.success_excl') }}</strong> {{ session('success') }}
+            @if(($erpWorkflow ?? null) && session('erp_payment_print_request'))
+                <a class="alert-link ms-2" href="{{ route('payment.erp.print', [session('erp_payment_print_request'), 'request']) }}"
+                    target="_blank" rel="noopener">Cetak Form Pengajuan</a>
+            @endif
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="{{ __('erp.close_btn') }}"></button>
         </div>
     @endif
@@ -78,7 +93,7 @@
             <div class="card border-0 shadow-sm rounded-3 bg-white h-100 border-start border-success border-4 p-3">
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
-                        <div class="text-muted small fw-bold text-uppercase">{{ __('erp.approved_paid_off') }}</div>
+                        <div class="text-muted small fw-bold text-uppercase">{{ ($erpWorkflow ?? null) && ! $erpHistory ? 'Diotorisasi GM' : __('erp.approved_paid_off') }}</div>
                         <div class="fs-4 fw-bolder text-success mt-1">Rp {{ number_format($stats['total_approved'] ?? 0, 0, ',', '.') }}</div>
                     </div>
                     <div class="bg-success bg-opacity-10 text-success p-3 rounded-circle">
@@ -91,7 +106,7 @@
             <div class="card border-0 shadow-sm rounded-3 bg-white h-100 border-start border-warning border-4 p-3">
                 <div class="d-flex justify-content-between align-items-center">
                     <div>
-                        <div class="text-muted small fw-bold text-uppercase">{{ __('erp.pending_approval') }}</div>
+                        <div class="text-muted small fw-bold text-uppercase">{{ ($erpWorkflow ?? null) && ! $erpHistory ? 'Dalam Proses' : __('erp.pending_approval') }}</div>
                         <div class="fs-4 fw-bolder text-warning mt-1">Rp {{ number_format($stats['total_pending'] ?? 0, 0, ',', '.') }}</div>
                     </div>
                     <div class="bg-warning bg-opacity-10 text-warning p-3 rounded-circle">
@@ -148,11 +163,17 @@
                 <label class="form-label small fw-bold text-muted mb-1">{{ __('erp.status') }}</label>
                 <select name="status_payment" class="form-select form-select-sm">
                     <option value="">{{ __('erp.all_menu') }}</option>
+                    @if(($erpWorkflow ?? null) && ! $erpHistory)
+                        @foreach(\App\Modules\PaymentPlan\Native\Workflow::STAGES as $key => $label)
+                            <option value="{{ $key }}" @selected(request('status_payment') === $key)>{{ $label }}</option>
+                        @endforeach
+                    @else
                     <option value="PENGAJUAN" {{ request('status_payment') == 'PENGAJUAN' ? 'selected' : '' }}>{{ __('erp.status_submitted') }}</option>
                     <option value="APPROVED" {{ request('status_payment') == 'APPROVED' ? 'selected' : '' }}>{{ __('erp.status_approved') }}</option>
                     <option value="REJECTED" {{ request('status_payment') == 'REJECTED' ? 'selected' : '' }}>{{ __('erp.status_rejected') }}</option>
                     <option value="PAID" {{ request('status_payment') == 'PAID' ? 'selected' : '' }}>{{ __('erp.status_paid') }}</option>
                     <option value="POSTED" {{ request('status_payment') == 'POSTED' ? 'selected' : '' }}>{{ __('erp.status_posted') }}</option>
+                    @endif
                 </select>
             </div>
             <div class="col-12 col-sm-12 col-md-2">
@@ -176,7 +197,7 @@
                     <thead class="bg-primary text-white text-center align-middle sticky-top">
                         <tr>
                             <th width="3%">
-                                <input type="checkbox" id="checkAll" style="transform: scale(1.1); cursor: pointer;">
+                                @unless($erpWorkflow ?? null)<input type="checkbox" id="checkAll" style="transform: scale(1.1); cursor: pointer;">@endunless
                             </th>
                             <th width="3%"></th>
                             <th>{{ __('erp.no_pp_caps') }}</th>
@@ -202,9 +223,10 @@
                         @if(isset($payment_plans))
                             @forelse ($payment_plans as $item)
                             @php $details = $item->details ?? collect(); @endphp
+                            @php $stage = $erpStages[$item->id_payment] ?? null; @endphp
                             <tr>
                                 <td class="text-center py-2">
-                                    <input type="checkbox" class="checkItem" value="{{ $item->no_transaksi }}" style="transform: scale(1.1); cursor: pointer;">
+                                    @unless($erpWorkflow ?? null)<input type="checkbox" class="checkItem" value="{{ $item->no_transaksi }}" style="transform: scale(1.1); cursor: pointer;">@endunless
                                 </td>
                                 <td class="text-center py-2">
                                     @if($details->count() > 0)
@@ -217,6 +239,9 @@
                                 <td class="text-center py-2">{{ date('d/m/Y', strtotime($item->tgl_pengajuan)) }}</td>
                                 <td class="text-center py-2"><span class="badge bg-secondary text-white w-100 py-1">{{ $item->kategori_payment }}</span></td>
                                 <td class="py-2 text-center">
+                                    @if($erpWorkflow ?? null)
+                                        <span>{{ $stage?->funding_account ?? ($erpHistory ? $item->jenis_transaksi : '—') }}</span>
+                                    @else
                                     <form action="{{ route('payment.set_rekening', $item->id_payment) }}" method="POST" class="m-0">
                                         @csrf
                                         <select name="jenis_transaksi" style="font-size: 12.5px; min-width: 140px;" class="form-select form-select-sm {{ $item->jenis_transaksi != 'PENDING' ? 'border-info text-primary fw-bold' : 'border-danger animate-pulse' }}" onchange="this.form.submit()" required @disabled(in_array($item->status_payment, ['PAID', 'POSTED']))>
@@ -224,8 +249,12 @@
                                             @include('payment_plan.funding_options', ['selectedFunding' => $item->jenis_transaksi])
                                         </select>
                                     </form>
+                                    @endif
                                 </td>
                                 <td class="py-2 text-center">
+                                    @if($erpWorkflow ?? null)
+                                        @if($stage) @include('payment_plan.erp_stage', ['stage' => $stage]) @else {{ $item->status_payment }} @endif
+                                    @else
                                     <form action="{{ route('payment.update_status', $item->id_payment) }}" method="POST" class="m-0">
                                         @csrf
                                         <select name="status_payment" title="{{ __('erp.payment_workflow_notice') }}" style="font-size: 12.5px;" class="form-select form-select-sm fw-bold text-center {{ $item->status_payment == 'POSTED' ? 'bg-info text-white' : ($item->status_payment == 'PAID' ? 'bg-success text-white' : ($item->status_payment == 'APPROVED' ? 'bg-primary text-white' : ($item->status_payment == 'REJECTED' ? 'bg-danger text-white' : 'bg-warning text-dark'))) }}" onchange="this.form.submit()" @disabled(in_array($item->status_payment, ['PAID', 'POSTED', 'REJECTED']))>
@@ -238,6 +267,7 @@
                                             @endif
                                         </select>
                                     </form>
+                                    @endif
                                 </td>
                                 <td class="py-2">{{ $item->penerima_pj }}</td>
                                 <td class="text-center py-2">{{ $item->divisi->nama_divisi ?? '-' }}</td>
@@ -246,6 +276,9 @@
                                 <td class="py-2 text-wrap" style="white-space: normal;">@linkify($item->keterangan)</td>
                                 <td class="py-2">{{ $item->rekening_va ?? '-' }}</td>
                                 <td class="py-2 text-center">
+                                    @if($erpWorkflow ?? null)
+                                        <span>{{ $item->id_akun ?? '—' }}</span>
+                                    @else
                                     <form action="{{ route('payment.set_coa', $item->id_payment) }}" method="POST" class="m-0 coa-searchable-form">
                                         @csrf
                                         <div class="coa-searchable-dropdown position-relative">
@@ -266,6 +299,7 @@
                                             </div>
                                         </div>
                                     </form>
+                                    @endif
                                 </td>
                                 <td class="text-center py-2">
                                     @if($details->count() > 0)
@@ -280,6 +314,9 @@
                                 </td>
                                 <td class="text-end fw-bold text-success py-2">{{ number_format($item->nominal_aktual_efektif, 0, ',', '.') }}</td>
                                 <td class="text-center py-2">
+                                    @if($erpWorkflow ?? null)
+                                        @if($stage) @include('payment_plan.erp_actions', ['stage' => $stage, 'item' => $item]) @endif
+                                    @else
                                     <div class="btn-group" role="group">
                                         <button type="button" onclick="showEntityLog('{{ $item->no_transaksi }}')" class="btn btn-sm btn-outline-secondary" title="{{ __('erp.activity_log') }}">
                                             <i class="fa-solid fa-clock-rotate-left"></i>
@@ -302,6 +339,7 @@
                                         </form>
                                         @endif
                                     </div>
+                                    @endif
                                 </td>
                             </tr>
                             @if($details->count() > 0)
@@ -336,7 +374,7 @@
                                                         </td>
                                                         <td class="text-center">
                                                             @if($d->bukti_file)
-                                                                <a href="{{ $d->bukti_file }}" target="_blank" title="{{ __('erp.view_item_proof') }}">
+                                                                <a href="{{ ($erpWorkflow ?? null) && $stage ? route('payment.erp.attachment', ['payment' => $item->id_payment, 'detail' => $d->id_detail]) : $d->bukti_file }}" target="_blank" title="{{ __('erp.view_item_proof') }}">
                                                                     <i class="fa-solid fa-paperclip text-primary"></i>
                                                                 </a>
                                                             @else
@@ -502,7 +540,7 @@
 </style>
 
 <script>
-    document.getElementById('checkAll').addEventListener('change', function(e) {
+    document.getElementById('checkAll')?.addEventListener('change', function(e) {
         let checkboxes = document.querySelectorAll('.checkItem');
         checkboxes.forEach(function(checkbox) { checkbox.checked = e.target.checked; });
     });

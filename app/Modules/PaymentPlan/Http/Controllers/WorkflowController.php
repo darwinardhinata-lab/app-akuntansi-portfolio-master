@@ -14,7 +14,7 @@ final class WorkflowController extends Controller
 {
     public static function isPrimary(): bool
     {
-        return config('payment_plan_v33.primary_navigation') && config('payment_plan_v33.enabled')
+        return ! \App\Modules\PaymentPlan\Native\Workflow::enabled() && config('payment_plan_v33.primary_navigation') && config('payment_plan_v33.enabled')
             && config('payment_plan_v33.bank_workflow');
     }
 
@@ -191,6 +191,7 @@ final class WorkflowController extends Controller
 
     public function create(Request $request)
     {
+        abort_if(\App\Modules\PaymentPlan\Native\Workflow::enabled(), 404);
         $actor = app(ErpActor::class)->resolve($request);
         try {
             return response()->json(app(\App\Modules\PaymentPlan\Services\BankRequestStore::class)->create($request->all(), $actor), 201);
@@ -201,6 +202,7 @@ final class WorkflowController extends Controller
 
     public function attachment(Request $request)
     {
+        abort_if(\App\Modules\PaymentPlan\Native\Workflow::enabled(), 404);
         $actor = app(ErpActor::class)->resolve($request);
         $data = $request->validate(['id' => 'required|uuid', 'version' => 'required|integer|min:1', 'kind' => 'required|in:request,settlement,payment', 'file' => 'required|file|max:10240']);
         try {
@@ -234,6 +236,7 @@ final class WorkflowController extends Controller
 
     public function accountingPayment(Request $request)
     {
+        abort_if(\App\Modules\PaymentPlan\Native\Workflow::enabled(), 404);
         $actor = app(ErpActor::class)->resolve($request);
         $data = $request->validate([
             'action' => 'required|in:preview,post', 'id' => 'required|uuid', 'version' => 'required|integer|min:1',
@@ -252,6 +255,7 @@ final class WorkflowController extends Controller
 
     public function action(Request $request)
     {
+        abort_if(\App\Modules\PaymentPlan\Native\Workflow::enabled(), 404);
         $actor = app(ErpActor::class)->resolve($request);
         $data = $request->validate([
             'id' => 'required|uuid', 'version' => 'required|integer|min:1',

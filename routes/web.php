@@ -152,6 +152,18 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/invoice-payment-allocations', [\App\Http\Controllers\InvoicePaymentAllocationController::class, 'store'])
         ->middleware(\App\Http\Middleware\AuthorizePaymentAction::class.':post')->name('invoice-payment-allocations.store');
     Route::get('/payment-plan', [PaymentPlanController::class, 'index'])->name('payment.index');
+
+    Route::prefix('payment-plan/workflow')->name('payment.erp.')->controller(\App\Modules\PaymentPlan\Native\Controller::class)->group(function () {
+        Route::post('/requests/{payment}/decision', 'decideRequest')->whereNumber('payment')->name('decision');
+        Route::get('/batches/new', 'batchForm')->name('batch.create');
+        Route::post('/batches', 'createBatch')->name('batch.store');
+        Route::get('/batches/{batch}', 'batch')->whereNumber('batch')->name('batch');
+        Route::post('/batches/{batch}/decision', 'decideBatch')->whereNumber('batch')->name('batch.decision');
+        Route::get('/requests/{payment}/print/{form}', 'printForm')->whereNumber('payment')
+            ->whereIn('form', ['request', 'settlement'])->name('print');
+        Route::get('/requests/{payment}/attachments/{detail}', 'attachment')
+            ->whereNumber(['payment', 'detail'])->name('attachment');
+    });
     Route::get('/payment-plan/legacy', [PaymentPlanController::class, 'legacyIndex'])->name('payment.legacy');
     Route::get('/payment-plan/create', [PaymentPlanController::class, 'create'])->name('payment.create');
     Route::get('/payment-plan/template', [PaymentPlanController::class, 'downloadTemplate'])->name('payment.template');

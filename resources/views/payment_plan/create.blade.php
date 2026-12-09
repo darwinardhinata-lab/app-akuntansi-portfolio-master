@@ -29,6 +29,7 @@
                         </select>
                     </div>
 
+                    @unless($erpWorkflow ?? null)
                     <div class="col-md-6 mb-3">
                         <label class="form-label fw-bold text-dark">{{ __('erp.ops_account_required') }}</label>
                         <select name="jenis_transaksi" class="form-select" required>
@@ -36,6 +37,7 @@
                             @include('payment_plan.funding_options', ['selectedFunding' => old('jenis_transaksi')])
                         </select>
                     </div>
+                    @endunless
 
                     <div class="col-md-6 mb-3">
                         <label class="form-label fw-bold text-dark">{{ __('erp.payment_category_required') }}</label>

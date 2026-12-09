@@ -1,0 +1,144 @@
+<?php
+
+namespace App\Modules\PaymentPlan\Native;
+
+use App\Http\Controllers\Controller as BaseController;
+use App\Models\PaymentPlan;
+use App\Models\User;
+use App\Support\PaymentFundingAccount;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+
+final class Controller extends BaseController
+{
+    public function __construct(private readonly Workflow $workflow) {}
+
+    public function decideRequest(Request $request, int $payment)
+    {
+        $actor = $this->workflow->actor($request);
+        $input = $request->validate([
+            'decision' => 'required|in:approve,reject',
+            'note' => 'nullable|required_if:decision,reject|string|max:500',
+        ]);
+        $this->workflow->decideRequest($payment, $actor, $input['decision'] === 'approve', $input['note'] ?? null);
+
+        return redirect()->route('payment.index')->with('success', 'Keputusan pengajuan tersimpan.');
+    }
+
+    public function batchForm(Request $request)
+    {
+        $actor = $this->workflow->actor($request);
+        abort_unless($this->workflow->canMake($actor), 403);
+        $ids = $this->workflow->visible($actor)->where('request_status', 'ready')
+            ->whereNull('batch_id')->where('requester_id', '<>', $actor['id'])->select('payment_id');
+        $payments = PaymentPlan::whereIn('id_payment', $ids)->with('divisi')->orderBy('id_payment')->paginate(50);
+        $accounts = PaymentFundingAccount::options();
+
+        return view('payment_plan.erp_batch_create', compact('payments', 'accounts'));
+    }
+
+    public function createBatch(Request $request)
+    {
+        $actor = $this->workflow->actor($request);
+        $input = $request->validate([
+            'payments' => 'required|array|min:1|max:50', 'payments.*' => 'integer|distinct',
+            'funding_account' => 'required|string|max:30', 'business_date' => 'required|date_format:Y-m-d',
+            'recipient_bank' => 'sometimes|array', 'recipient_bank.*' => 'nullable|string|max:100',
+        ]);
+        $id = $this->workflow->batch($input['payments'], $actor, $input['funding_account'], $input['business_date'],
+            $input['recipient_bank'] ?? []);
+
+        return redirect()->route('payment.erp.batch', $id)->with('success', 'Batch siap dicetak dan diperiksa Direktur.');
+    }
+
+    public function batch(Request $request, int $batch)
+    {
+        $actor = $this->workflow->actor($request);
+        $record = $this->workflow->getBatch($batch, $actor);
+        $payments = $this->workflow->batchPayments($batch, $actor)->mapWithKeys(fn ($row) => [
+            $row->payment_id => json_decode($row->settlement_snapshot, true, 512, JSON_THROW_ON_ERROR),
+        ]);
+        $total = $payments->reduce(fn (string $sum, array $payment) => bcadd($sum, $payment['amount'], 2), '0.00');
+
+        $balances = $record->bank_balance_snapshot !== null
+            ? json_decode($record->bank_balance_snapshot, true, 512, JSON_THROW_ON_ERROR)
+            : BatchBankBalances::ACCOUNTS;
+        $print = $request->boolean('print');
+        $view = $print ? 'payment_plan.erp_batch_print' : 'payment_plan.erp_batch';
+        $names = User::whereIn('id', array_filter([$record->maker_id, $record->director_id, $record->authorizer_id]))
+            ->pluck('name', 'id');
+
+        return response()->view($view, compact('record', 'payments', 'total', 'actor', 'print', 'names', 'balances'))->header('Cache-Control', 'private, no-store');
+    }
+
+    public function decideBatch(Request $request, int $batch)
+    {
+        $actor = $this->workflow->actor($request);
+        $input = $request->validate(['decision' => 'required|in:approve,authorize']);
+        $this->workflow->approveBatch($batch, $actor, $input['decision'] === 'authorize');
+
+        return redirect()->route('payment.erp.batch', $batch)->with('success', 'Keputusan batch tersimpan.');
+    }
+
+    public function printForm(Request $request, int $payment, string $form)
+    {
+        $actor = $this->workflow->actor($request);
+        $row = $this->workflow->visible($actor)->where('payment_id', $payment)->firstOrFail();
+        $record = PaymentPlan::with('details', 'divisi')->findOrFail($payment);
+        $data = $this->workflow->paymentData($record);
+
+        if ($form === 'settlement') {
+            abort_unless($row->batch_id && $row->settlement_snapshot, 404);
+            $batch = $this->workflow->getBatch($row->batch_id, $actor);
+            $data = json_decode($row->settlement_snapshot, true, 512, JSON_THROW_ON_ERROR);
+            $data['settlement'] = [
+                'number' => 'PP-'.$batch->id, 'gross' => $data['amount'], 'businessDate' => $batch->business_date,
+                'preparedName' => User::whereKey($batch->maker_id)->value('name'), 'preparedAt' => $batch->created_at,
+            ];
+            if ($batch->authorized_at) {
+                $data['bankRelease'] = [
+                    'actor' => User::whereKey($batch->authorizer_id)->value('name'), 'at' => $batch->authorized_at,
+                ];
+            }
+        }
+        $data['createdName'] = User::whereKey($row->requester_id)->value('name');
+        if ($row->request_status === 'ready' && $row->request_director_id) {
+            $data['requestApproval'] = [
+                'actor' => User::whereKey($row->request_director_id)->value('name'), 'at' => $row->request_decided_at,
+            ];
+        }
+        $attachments = $record->details->filter(fn ($line) => $this->privatePath($line->bukti_file))
+            ->values()->map(function ($line) use ($payment) {
+                $url = route('payment.erp.attachment', ['payment' => $payment, 'detail' => $line->id_detail], false);
+                return [
+                    'name' => preg_replace('/^[0-9a-f-]{36}_\d+_\d+_/', '', basename($line->bukti_file)),
+                    'sha256' => null,
+                    'kind' => 'request', 'date' => $line->created_at?->toDateString(), 'url' => $url,
+                    'image' => preg_match('/\.(png|jpe?g)$/iD', $line->bukti_file) ? $url : null,
+                ];
+            });
+
+        return response()->view('payment_plan.reference_print', [
+            'payment' => $data, 'attachments' => $attachments, 'form' => $form, 'portraitSettlement' => true,
+        ])->header('Cache-Control', 'private, no-store')->header('X-Content-Type-Options', 'nosniff');
+    }
+
+    public function attachment(Request $request, int $payment, int $detail)
+    {
+        $actor = $this->workflow->actor($request);
+        abort_unless($this->workflow->visible($actor)->where('payment_id', $payment)->exists(), 404);
+        $path = PaymentPlan::findOrFail($payment)->details()->whereKey($detail)->value('bukti_file');
+        abort_unless($this->privatePath($path) && Storage::disk('local')->exists($path), 404);
+        $mime = Storage::disk('local')->mimeType($path);
+        abort_unless(in_array($mime, ['image/png', 'image/jpeg', 'application/pdf'], true), 404);
+
+        return Storage::disk('local')->response($path, null, [
+            'Content-Type' => $mime, 'Cache-Control' => 'private, no-store', 'X-Content-Type-Options' => 'nosniff',
+        ], $mime === 'application/pdf' ? 'attachment' : 'inline');
+    }
+
+    private function privatePath(?string $path): bool
+    {
+        return is_string($path) && preg_match('~\Aerp-payment/[a-zA-Z0-9_.-]+\z~D', $path) === 1;
+    }
+}

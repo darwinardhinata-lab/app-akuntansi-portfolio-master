@@ -213,14 +213,25 @@ function fullDetails(payment, request, files) {
     return { text, appendixFiles };
 }
 
-export async function showReferenceForm({ form, payment, files, logo }) {
+export async function showReferenceForm({ form, payment, files, logo, portraitSettlement = false }) {
     const area = document.getElementById('printArea');
     const button = document.getElementById('print-form');
     const error = document.getElementById('reference-error');
     const request = form === 'request';
     const { text, appendixFiles } = fullDetails(payment, request, files);
-    area.innerHTML = (request ? requestForm(payment, files) : settlementForm(payment, files, logo))
-        + text + attachments(payment, appendixFiles, logo);
+    let annex = '';
+    for (let offset = 0; offset < appendixFiles.length; offset += 4) {
+        annex += attachments(payment, appendixFiles.slice(offset, offset + 4), logo);
+    }
+    area.innerHTML = (request ? requestForm(payment, files) : settlementForm(payment, files, logo)) + text + annex;
+    if (portraitSettlement && !request) {
+        for (const sheet of [...area.children]) {
+            const page = document.createElement('div');
+            page.className = 'erp-rotated-print-page';
+            sheet.before(page);
+            page.append(sheet);
+        }
+    }
     const images = [...area.querySelectorAll('img')];
     await Promise.allSettled(images.map(img => img.decode()));
     await document.fonts.ready;
