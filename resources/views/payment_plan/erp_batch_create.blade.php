@@ -25,7 +25,7 @@
             </div>
             <div class="table-responsive">
                 <table class="table align-middle">
-                    <thead><tr><th>Pilih</th><th>No. Pengajuan</th><th>Divisi</th><th>Penerima</th><th>Rekening penerima</th><th>Bank penerima</th><th class="text-end">Jumlah (IDR)</th></tr></thead>
+                    <thead><tr><th>Pilih</th><th>No. Pengajuan</th><th>Divisi</th><th>Penerima</th><th>Rekening penerima</th><th>Bank penerima</th>@if($accountingEnabled)<th>COA Beban</th><th>Klasifikasi Finance</th>@endif<th class="text-end">Jumlah (IDR)</th></tr></thead>
                     <tbody>
                         @foreach($payments as $payment)
                             <tr>
@@ -33,6 +33,22 @@
                                 <td>{{ $payment->no_transaksi }}</td><td>{{ $payment->divisi?->nama_divisi }}</td><td>{{ $payment->penerima_pj }}</td>
                                 <td>{{ $payment->rekening_va }}</td>
                                 <td><input name="recipient_bank[{{ $payment->id_payment }}]" maxlength="100" class="form-control form-control-sm" value="{{ old('recipient_bank.'.$payment->id_payment) }}" aria-label="Bank penerima {{ $payment->no_transaksi }}"></td>
+                                @if($accountingEnabled)
+                                    <td><select name="expense_coa[{{ $payment->id_payment }}]" class="form-select form-select-sm"
+                                        aria-label="COA beban {{ $payment->no_transaksi }}">
+                                        <option value="">Pilih COA</option>
+                                        @foreach($expenses as $expense)
+                                            <option value="{{ $expense->account_code }}" @selected(old('expense_coa.'.$payment->id_payment) === $expense->account_code)>
+                                                {{ $expense->account_code }} · {{ $expense->account_name }}
+                                            </option>
+                                        @endforeach
+                                    </select></td>
+                                    <td><label>
+                                        <input type="checkbox" name="direct_operating_expense[{{ $payment->id_payment }}]" value="1"
+                                            @checked(old('direct_operating_expense.'.$payment->id_payment))>
+                                        Beban operasional langsung tanpa PO, utang AP, PPN, potongan, atau biaya bank terpisah
+                                    </label></td>
+                                @endif
                                 <td class="text-end">{{ number_format($payment->nominal, 2, ',', '.') }}</td>
                             </tr>
                         @endforeach

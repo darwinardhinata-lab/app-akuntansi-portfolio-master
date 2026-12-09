@@ -5,13 +5,15 @@ namespace App\Modules\PaymentPlan\Native;
 use App\Http\Controllers\Controller as BaseController;
 use App\Models\PaymentPlan;
 use App\Models\User;
+use App\Modules\PaymentPlan\Services\SettlementExpenseAccount;
 use App\Support\PaymentFundingAccount;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 
 final class Controller extends BaseController
 {
-    public function __construct(private readonly Workflow $workflow) {}
+    public function __construct(private readonly Workflow $workflow, private readonly Accounting $accounting) {}
 
     public function decideRequest(Request $request, int $payment)
     {
@@ -34,7 +36,10 @@ final class Controller extends BaseController
         $payments = PaymentPlan::whereIn('id_payment', $ids)->with('divisi')->orderBy('id_payment')->paginate(50);
         $accounts = PaymentFundingAccount::options();
 
-        return view('payment_plan.erp_batch_create', compact('payments', 'accounts'));
+        $accountingEnabled = Accounting::enabled();
+        $expenses = $accountingEnabled ? SettlementExpenseAccount::eligible()->orderBy('account_code')->get() : collect();
+
+        return view('payment_plan.erp_batch_create', compact('payments', 'accounts', 'accountingEnabled', 'expenses'));
     }
 
     public function createBatch(Request $request)
@@ -44,9 +49,11 @@ final class Controller extends BaseController
             'payments' => 'required|array|min:1|max:50', 'payments.*' => 'integer|distinct',
             'funding_account' => 'required|string|max:30', 'business_date' => 'required|date_format:Y-m-d',
             'recipient_bank' => 'sometimes|array', 'recipient_bank.*' => 'nullable|string|max:100',
+            'expense_coa' => 'sometimes|array', 'expense_coa.*' => 'nullable|string|max:50',
+            'direct_operating_expense' => 'sometimes|array', 'direct_operating_expense.*' => 'in:1',
         ]);
         $id = $this->workflow->batch($input['payments'], $actor, $input['funding_account'], $input['business_date'],
-            $input['recipient_bank'] ?? []);
+            $input['recipient_bank'] ?? [], $input['expense_coa'] ?? [], $input['direct_operating_expense'] ?? []);
 
         return redirect()->route('payment.erp.batch', $id)->with('success', 'Batch siap dicetak dan diperiksa Direktur.');
     }
@@ -68,7 +75,14 @@ final class Controller extends BaseController
         $names = User::whereIn('id', array_filter([$record->maker_id, $record->director_id, $record->authorizer_id]))
             ->pluck('name', 'id');
 
-        return response()->view($view, compact('record', 'payments', 'total', 'actor', 'print', 'names', 'balances'))->header('Cache-Control', 'private, no-store');
+        $accountingEnabled = Accounting::enabled();
+        $confirmations = $accountingEnabled
+            ? DB::table('erp_payment_confirmations')->where('company_id', $actor['company'])
+                ->whereIn('payment_id', $payments->keys())->get()->keyBy('payment_id')
+            : collect();
+
+        return response()->view($view, compact('record', 'payments', 'total', 'actor', 'print', 'names', 'balances', 'accountingEnabled', 'confirmations'))
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function decideBatch(Request $request, int $batch)
@@ -78,6 +92,43 @@ final class Controller extends BaseController
         $this->workflow->approveBatch($batch, $actor, $input['decision'] === 'authorize');
 
         return redirect()->route('payment.erp.batch', $batch)->with('success', 'Keputusan batch tersimpan.');
+    }
+
+    public function confirmPayment(Request $request, int $batch, int $payment)
+    {
+        $actor = $this->workflow->actor($request);
+        $input = $request->validate([
+            'version' => 'required|integer|in:0',
+            'bank_reference' => 'required|string|max:100|regex:/\A[A-Za-z0-9][A-Za-z0-9_.\/-]*\z/',
+            'amount' => ['required', 'string', 'regex:/\A[0-9]{1,18}(?:\.[0-9]{1,2})?\z/'],
+            'paid_date' => 'required|date_format:Y-m-d',
+            'proof' => 'required|file|mimetypes:application/pdf,image/png,image/jpeg|max:5120',
+        ]);
+        $this->accounting->confirm($batch, $payment, $actor, $input, $input['proof']);
+
+        return redirect()->route('payment.erp.batch', $batch)->with('success', 'Pembayaran terkonfirmasi.');
+    }
+
+    public function previewPosting(Request $request, int $batch, int $payment)
+    {
+        $inputs = $this->accounting->preview($batch, $payment, $this->workflow->actor($request));
+
+        return response()->view('payment_plan.erp_post_preview', $inputs + compact('batch', 'payment'))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function postJournal(Request $request, int $batch, int $payment)
+    {
+        $actor = $this->workflow->actor($request);
+        $input = $request->validate(['version' => 'required|integer|in:1', 'token' => 'required|string|size:64']);
+        $journal = $this->accounting->post($batch, $payment, $actor, (int) $input['version'], $input['token']);
+
+        return redirect()->route('payment.erp.batch', $batch)->with('success', 'Jurnal tersimpan: '.$journal);
+    }
+
+    public function paymentProof(Request $request, int $batch, int $payment)
+    {
+        return $this->accounting->proof($batch, $payment, $this->workflow->actor($request));
     }
 
     public function printForm(Request $request, int $payment, string $form)

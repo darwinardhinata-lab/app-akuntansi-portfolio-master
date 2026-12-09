@@ -159,11 +159,23 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/batches', 'createBatch')->name('batch.store');
         Route::get('/batches/{batch}', 'batch')->whereNumber('batch')->name('batch');
         Route::post('/batches/{batch}/decision', 'decideBatch')->whereNumber('batch')->name('batch.decision');
+        Route::prefix('/batches/{batch}/payments/{payment}')->whereNumber(['batch', 'payment'])->group(function () {
+            Route::post('/confirm', 'confirmPayment')->name('confirm');
+            Route::get('/journal-preview', 'previewPosting')->name('posting.preview');
+            Route::post('/journal', 'postJournal')->name('posting.store');
+            Route::get('/proof', 'paymentProof')->name('proof');
+        });
         Route::get('/requests/{payment}/print/{form}', 'printForm')->whereNumber('payment')
             ->whereIn('form', ['request', 'settlement'])->name('print');
         Route::get('/requests/{payment}/attachments/{detail}', 'attachment')
             ->whereNumber(['payment', 'detail'])->name('attachment');
     });
+    Route::get('/payment-plan/erp/export/{flow}', [PaymentPlanController::class, 'legacyIndex'])
+        ->whereIn('flow', ['kas-bank', 'worklist'])->name('payment.erp.export');
+    Route::get('/payment-plan/erp/template', [PaymentPlanController::class, 'erpCsvTemplate'])->name('payment.erp.template');
+    Route::get('/payment-plan/erp/form-karyawan', [PaymentPlanController::class, 'create'])->name('payment.erp.employee');
+    Route::post('/payment-plan/erp/import', [PaymentPlanController::class, 'importErpCsv'])
+        ->middleware('throttle:5,1')->name('payment.erp.import');
     Route::get('/payment-plan/legacy', [PaymentPlanController::class, 'legacyIndex'])->name('payment.legacy');
     Route::get('/payment-plan/create', [PaymentPlanController::class, 'create'])->name('payment.create');
     Route::get('/payment-plan/template', [PaymentPlanController::class, 'downloadTemplate'])->name('payment.template');

@@ -14,6 +14,9 @@
         <div class="d-flex flex-wrap gap-2">
             @if($erpWorkflow ?? null)
                 <a href="{{ route($erpHistory ? 'payment.index' : 'payment.legacy') }}" class="btn btn-outline-secondary">{{ $erpHistory ? 'Kembali ke Payment Plan' : 'Riwayat Payment Plan ERP' }}</a>
+                @unless($erpHistory)
+                    @include('payment_plan.erp_toolbar')
+                @endunless
                 @if(! $erpHistory && $erpWorkflow->canMake($erpActor))
                     <a href="{{ route('payment.erp.batch.create') }}" class="btn btn-success fw-bold px-3">Siapkan Batch Pembayaran</a>
                 @endif
@@ -43,7 +46,7 @@
                 <i class="fa-solid fa-file-import me-1"></i> {{ __('erp.import_csv_btn') }}
             </button>
             @endif
-            @if(!($erpWorkflow ?? null) || in_array(\App\Modules\PaymentPlan\Native\Workflow::MANAGER, $erpActor['roles'], true))
+            @if(!($erpWorkflow ?? null))
             <a href="{{ route('payment.create') }}" class="btn btn-primary fw-bold px-3 shadow-sm flex-grow-1 flex-md-grow-0">
                 <i class="fa-solid fa-plus me-1"></i> {{ __('erp.create_manual_btn') }}
             </a>
@@ -65,6 +68,10 @@
             @endif
             <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="{{ __('erp.close_btn') }}"></button>
         </div>
+    @endif
+
+    @if(($erpWorkflow ?? null) && $errors->any())
+        <div class="alert alert-danger" role="alert">{{ $errors->first() }}</div>
     @endif
 
     @if(session('error'))
@@ -420,6 +427,7 @@
     </div>
 </div>
 
+@if(!($erpWorkflow ?? null))
 <div class="modal fade" id="modalImport" tabindex="-1">
         <div class="modal-dialog">
             <form action="{{ route('payment.import') }}" method="POST" enctype="multipart/form-data" class="modal-content border-0 shadow-lg">
@@ -511,6 +519,8 @@
         </form>
     </div>
 </div>
+
+@endif
 
 <style>
     .coa-searchable-dropdown .coa-option:hover, .coa-searchable-dropdown .coa-option.active {

@@ -167,4 +167,149 @@ class ErpPaymentNativeWorkflowTest extends TestCase
         $this->assertDatabaseHas('transaksi_payment_plan', ['id_payment' => $payment->id_payment, 'status_payment' => 'PENGAJUAN']);
         $this->assertDatabaseCount('journal_headers', 2);
     }
+
+    public function test_direct_idr_batch_confirms_bank_proof_and_posts_exactly_once_to_the_erp_ledger(): void
+    {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-09 14:00:00', 'Asia/Jakarta'));
+        config([
+            'payment_plan_erp.enabled' => true, 'payment_plan_erp.accounting_enabled' => true,
+            'platform.period_lock_enabled' => true, 'platform.posting_intents_enabled' => true,
+            'payment_plan_v33.posting' => false, 'platform.legacy_sync_enabled' => false, 'customs.enabled' => false,
+        ]);
+        Storage::fake('local');
+        $company = Company::create(['code' => 'MGI', 'name' => 'MGI']);
+        $division = MasterDivisi::create(['kode_divisi' => 'FIN', 'nama_divisi' => 'Finance']);
+        $category = PaymentCategory::active()->where('name', 'PEMBELIAN & OPERASIONAL')->sole();
+        config(['payment_plan_erp.direct_expense_category_ids' => [$category->id]]);
+        $actors = [];
+        foreach ([Workflow::MANAGER, Workflow::DIRECTOR, Workflow::FINANCE, Workflow::GM, Workflow::ACCOUNTANT] as $code) {
+            $role = Role::create(['code' => $code, 'name' => $code]);
+            $user = User::factory()->create(['id_divisi' => $division->id_divisi]);
+            $user->companies()->attach($company->id, ['is_default' => true]);
+            $user->platformRoles()->attach($role->id, ['company_id' => $company->id]);
+            $actors[$code] = $user;
+        }
+        $finance = $actors[Workflow::FINANCE];
+        $finance->platformRoles()->attach(Role::where('code', Workflow::ACCOUNTANT)->value('id'), ['company_id' => $company->id]);
+        DB::table('accounts')->insert([
+            ['account_code' => '111103', 'account_name' => 'Mandiri IDR 3', 'coa_type' => 'Cash & Bank',
+                'normal_balance' => 'DEBET', 'report_pos' => 'NERACA'],
+            ['account_code' => '620001', 'account_name' => 'Beban jasa', 'coa_type' => 'Beban',
+                'normal_balance' => 'DEBET', 'report_pos' => 'LABA RUGI'],
+        ]);
+
+        $request = [
+            'id_divisi' => $division->id_divisi,
+            'tgl_pengajuan' => '2026-12-09', 'kategori_payment' => $category->name,
+            'vendor_toko' => 'Contoh', 'penerima_pj' => 'Contoh', 'keterangan' => 'Jasa langsung',
+            'items' => [['keterangan' => 'Jasa langsung', 'qty' => 1, 'harga_satuan' => '100.25']],
+        ];
+        $this->actingAs($actors[Workflow::MANAGER])->post(route('payment.store'), $request)
+            ->assertRedirect(route('payment.index'))->assertSessionHasNoErrors();
+        $payment = PaymentPlan::query()->sole();
+        $this->actingAs($actors[Workflow::DIRECTOR])->post(route('payment.erp.decision', $payment->id_payment), ['decision' => 'approve'])
+            ->assertRedirect();
+        $batchInput = ['payments' => [$payment->id_payment], 'funding_account' => '111103', 'business_date' => '2026-12-09'];
+        $this->actingAs($finance)->postJson(route('payment.erp.batch.store'), $batchInput)->assertUnprocessable();
+        $batchInput['expense_coa'] = [$payment->id_payment => '620001'];
+        $this->postJson(route('payment.erp.batch.store'), $batchInput)
+            ->assertUnprocessable()->assertJsonValidationErrors('direct_operating_expense');
+        $batchInput['direct_operating_expense'] = [$payment->id_payment => '0'];
+        $this->postJson(route('payment.erp.batch.store'), $batchInput)
+            ->assertUnprocessable()->assertJsonValidationErrors('direct_operating_expense.'.$payment->id_payment);
+        $batchInput['direct_operating_expense'] = [$payment->id_payment => '1'];
+        $this->post(route('payment.erp.batch.store'), $batchInput)->assertRedirect()->assertSessionHasNoErrors();
+        $batch = DB::table('erp_payment_batches')->value('id');
+        $args = ['batch' => $batch, 'payment' => $payment->id_payment];
+        $decision = route('payment.erp.batch.decision', $batch);
+        $confirm = route('payment.erp.confirm', $args);
+        $preview = route('payment.erp.posting.preview', $args);
+        $post = route('payment.erp.posting.store', $args);
+        $proof = route('payment.erp.proof', $args);
+        $confirmation = fn (array $overrides = []) => array_replace([
+            'version' => '0', 'amount' => '100.25', 'paid_date' => '2026-12-09', 'bank_reference' => 'BANK-UJI-001',
+            'proof' => UploadedFile::fake()->createWithContent('transfer.pdf', "%PDF-1.4\n%%EOF"),
+        ], $overrides);
+
+        $this->post($confirm, $confirmation())->assertStatus(409);
+        $this->actingAs($actors[Workflow::DIRECTOR])->get(route('payment.erp.batch', $batch))
+            ->assertOk()->assertSee('COA Beban 620001')->assertSee('Beban operasional langsung');
+        $this->post($decision, ['decision' => 'approve'])->assertRedirect();
+        $this->actingAs($actors[Workflow::GM])->post($decision, ['decision' => 'authorize'])->assertRedirect();
+        $this->post($confirm, $confirmation())->assertForbidden();
+        $this->actingAs($finance)->post($confirm, $confirmation(['amount' => '100.00']))->assertStatus(409);
+        $this->post($confirm, $confirmation())->assertRedirect();
+        $this->post($confirm, $confirmation())->assertRedirect();
+        $this->post($confirm, $confirmation(['bank_reference' => 'OTHER-REF']))->assertStatus(409);
+        $this->assertDatabaseCount('erp_payment_confirmations', 1);
+        $this->assertDatabaseCount('journal_headers', 0);
+        $this->assertDatabaseHas('transaksi_payment_plan', ['id_payment' => $payment->id_payment, 'status_payment' => 'PAID']);
+        $stored = DB::table('erp_payment_confirmations')->sole();
+        $this->assertSame([$stored->proof_path], Storage::disk('local')->allFiles('erp-bank-proof'));
+        $this->get($preview)->assertForbidden();
+        $this->actingAs($actors[Workflow::ACCOUNTANT])->get($proof)->assertOk();
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            DB::connection()->getPdo()->sqliteCreateFunction('DATE_FORMAT', fn ($date, $format) => substr($date, 0, 7), 2);
+        }
+        $this->get(route('payment.index', ['status_payment' => 'paid']))->assertOk()->assertSee($preview);
+        $token = $this->get($preview)->assertOk()->assertSee('620001')->assertSee('111103')->viewData('token');
+        $this->assertDatabaseCount('journal_headers', 0);
+        DB::table('accounting_periods')->insert(['month' => '2026-12', 'closed' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $this->post($post, ['version' => 1, 'token' => $token])->assertStatus(409);
+        DB::table('accounting_periods')->where('month', '2026-12')->update(['closed' => false]);
+        $this->post($post, ['version' => 1, 'token' => str_repeat('a', 64)])->assertStatus(409);
+        $original = Storage::disk('local')->get($stored->proof_path);
+        Storage::disk('local')->put($stored->proof_path, 'changed');
+        $this->post($post, ['version' => 1, 'token' => $token])->assertStatus(409);
+        $this->assertDatabaseCount('journal_headers', 0);
+        Storage::disk('local')->put($stored->proof_path, $original);
+        $this->post($post, ['version' => 1, 'token' => $token])->assertRedirect();
+        $this->post($post, ['version' => 1, 'token' => $token])->assertRedirect();
+        $this->assertDatabaseCount('journal_headers', 1);
+        $this->assertDatabaseCount('journal_details', 2);
+        $this->assertDatabaseHas('journal_details', ['account_code' => '620001', 'position' => 'DEBET', 'amount' => '100.25']);
+        $this->assertDatabaseHas('journal_details', ['account_code' => '111103', 'position' => 'KREDIT', 'amount' => '100.25']);
+        $this->assertDatabaseHas('transaksi_payment_plan', ['id_payment' => $payment->id_payment, 'status_payment' => 'POSTED']);
+        $this->assertDatabaseHas('accounting_posting_intents', ['source_type' => 'ERP_PAYMENT_PLAN', 'source_id' => (string) $payment->id_payment, 'journal_id' => DB::table('journal_headers')->value('journal_id')]);
+    }
+
+    public function test_native_toolbar_and_csv_respect_division_scope_and_retry_without_duplicates(): void
+    {
+        config(['payment_plan_erp.enabled' => true, 'platform.legacy_sync_enabled' => false, 'customs.enabled' => false]);
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            DB::connection()->getPdo()->sqliteCreateFunction('DATE_FORMAT', fn ($date, $format) => substr($date, 0, 7), 2);
+        }
+        $company = Company::create(['code' => 'MGI', 'name' => 'MGI']);
+        $division = MasterDivisi::create(['kode_divisi' => 'TEST-OPS', 'nama_divisi' => 'Operasional']);
+        $other = MasterDivisi::create(['kode_divisi' => 'TEST-WH', 'nama_divisi' => 'Gudang']);
+        $role = Role::create(['code' => Workflow::MANAGER, 'name' => 'Manager Divisi']);
+        $manager = User::factory()->create(['id_divisi' => $division->id_divisi]);
+        $manager->companies()->attach($company->id, ['is_default' => true]);
+        $manager->platformRoles()->attach($role->id, ['company_id' => $company->id]);
+        $otherManager = User::factory()->create(['id_divisi' => $other->id_divisi]);
+        $otherManager->companies()->attach($company->id, ['is_default' => true]);
+        $otherManager->platformRoles()->attach($role->id, ['company_id' => $company->id]);
+        $category = PaymentCategory::active()->where('name', 'PEMBELIAN & OPERASIONAL')->sole();
+        $header = "id_divisi;tgl_pengajuan;kategori_payment;vendor_toko;penerima_pj;rekening_va;nominal;keterangan\n";
+        $contents = $header.$division->id_divisi.';2026-12-09;'.$category->name.";VENDOR UJI BARU;Pemohon;1;120.25;Impor uji\n";
+        $file = fn (string $csv = '') => UploadedFile::fake()->createWithContent('pengajuan.csv', $csv ?: $contents);
+        $this->actingAs($manager)->get(route('payment.index'))->assertOk()
+            ->assertSee('Export')->assertSee('Posting Jurnal')->assertSee('erpImportModal')
+            ->assertSee(route('payment.create'))->assertSee(route('payment.erp.employee'));
+        $this->get(route('payment.erp.employee'))->assertOk()->assertSee('Form Karyawan');
+        $this->get(route('payment.erp.template'))->assertOk();
+        $this->post(route('payment.erp.import'), ['file_csv' => $file()])->assertRedirect(route('payment.index'));
+        $this->post(route('payment.erp.import'), ['file_csv' => $file()])->assertRedirect(route('payment.index'));
+        $this->assertDatabaseCount('erp_payment_workflows', 1);
+        $this->assertDatabaseHas('transaksi_payment_plan', ['status_payment' => 'PENGAJUAN', 'nominal' => '120.25']);
+        $mixed = $contents.$other->id_divisi.';2026-12-09;'.$category->name.";VENDOR LAIN;Pemohon;1;1.00;Di luar divisi\n";
+        $this->post(route('payment.erp.import'), ['file_csv' => $file($mixed)])->assertForbidden();
+        $this->assertDatabaseCount('erp_payment_workflows', 1);
+
+        $export = route('payment.erp.export', $category->cash_bank_flow === 'KAS_BANK' ? 'kas-bank' : 'worklist');
+        $this->assertStringContainsString('VENDOR UJI BARU', $this->get($export)->assertOk()->streamedContent());
+        $this->actingAs($otherManager);
+        $this->assertStringNotContainsString('VENDOR UJI BARU', $this->get($export)->assertOk()->streamedContent());
+        $this->get(route('payment.public_form'))->assertNotFound();
+    }
 }

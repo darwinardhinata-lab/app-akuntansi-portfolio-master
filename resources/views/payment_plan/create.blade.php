@@ -12,7 +12,7 @@
 <div class="container-fluid px-0">
     <div class="card shadow-sm border-primary">
         <div class="card-header bg-primary text-white">
-            <h5 class="m-0 fw-bold"><i class="fas fa-file-invoice-dollar me-2"></i> {{ __('erp.payment_plan_form_title') }}</h5>
+            <h5 class="m-0 fw-bold"><i class="fas fa-file-invoice-dollar me-2"></i> {{ request()->routeIs('payment.erp.employee') ? 'Form Karyawan' : __('erp.payment_plan_form_title') }}</h5>
         </div>
         <div class="card-body">
             <form action="{{ route('payment.store') }}" method="POST" enctype="multipart/form-data" id="form-payment">

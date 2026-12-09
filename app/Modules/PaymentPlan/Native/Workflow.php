@@ -27,6 +27,7 @@ final class Workflow
         'director' => 'Menunggu approval batch Direktur',
         'gm' => 'Menunggu otorisasi General Manager',
         'authorized' => 'Diotorisasi General Manager',
+        'paid' => 'Pembayaran terkonfirmasi',
         'rejected' => 'Ditolak Direktur',
     ];
 
@@ -98,6 +99,7 @@ final class Workflow
             'director' => $query->whereIn('batch_id', $batches->whereNull('director_approved_at')),
             'gm' => $query->whereIn('batch_id', $batches->whereNotNull('director_approved_at')->whereNull('authorized_at')),
             'authorized' => $query->whereIn('batch_id', $batches->whereNotNull('authorized_at')),
+            'paid' => $query->whereIn('payment_id', PaymentPlan::where('status_payment', 'PAID')->select('id_payment')),
             default => $query,
         };
     }
@@ -124,10 +126,10 @@ final class Workflow
         return (bool) array_intersect($actor['roles'], [self::FINANCE, self::FINANCE_MANAGER]);
     }
 
-    public function batch(array $ids, array $actor, string $funding, string $date, array $recipientBanks = []): int
+    public function batch(array $ids, array $actor, string $funding, string $date, array $recipientBanks = [], array $expenses = [], array $directOperatingExpenses = []): int
     {
         abort_unless($this->canMake($actor), 403);
-        return DB::transaction(function () use ($ids, $actor, $funding, $date, $recipientBanks) {
+        return DB::transaction(function () use ($ids, $actor, $funding, $date, $recipientBanks, $expenses, $directOperatingExpenses) {
             $rows = $this->visible($actor)->whereIn('payment_id', $ids)->orderBy('payment_id')->lockForUpdate()->get();
             abort_unless($rows->count() === count($ids), 404);
             if ($rows->contains(fn ($row) => $row->batch_id !== null || $row->request_status !== 'ready')) {
@@ -150,11 +152,19 @@ final class Workflow
                 abort_unless($payment && $payment->status_payment === 'PENGAJUAN'
                     && bccomp((string) $payment->nominal, '0', 2) > 0
                     && hash_equals($row->request_fingerprint, $this->fingerprint($payment)), 409);
+                $snapshot = $this->paymentData($payment) + ['recipientBank' => $recipientBanks[$row->payment_id] ?? null];
+                if (Accounting::enabled()) {
+                    if (! in_array($directOperatingExpenses[$row->payment_id] ?? null, [1, '1'], true)) {
+                        throw ValidationException::withMessages([
+                            'direct_operating_expense' => 'Konfirmasi beban operasional langsung untuk setiap pengajuan yang dipilih.',
+                        ]);
+                    }
+                    $snapshot['accounting'] = app(Accounting::class)->approveBasis($payment, $funding, $expenses[$row->payment_id] ?? null)
+                        + ['confirmed_direct_operating_expense' => true];
+                }
                 DB::table('erp_payment_workflows')->where('payment_id', $row->payment_id)->update([
                     'batch_id' => $batch,
-                    'settlement_snapshot' => json_encode($this->paymentData($payment) + [
-                        'recipientBank' => $recipientBanks[$row->payment_id] ?? null,
-                    ], JSON_THROW_ON_ERROR),
+                    'settlement_snapshot' => json_encode($snapshot, JSON_THROW_ON_ERROR),
                     'updated_at' => now(),
                 ]);
             }
@@ -208,7 +218,7 @@ final class Workflow
         ];
     }
 
-    private function fingerprint(PaymentPlan $payment): string
+    public function fingerprint(PaymentPlan $payment): string
     {
         return hash('sha256', json_encode([
             $this->paymentData($payment),

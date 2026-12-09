@@ -68,6 +68,14 @@ class PaymentPlanController extends Controller
         $erpActor = $erpWorkflow?->actor($request);
         $erpVisible = $erpWorkflow?->visible($erpActor);
         $erpHistory = $erpWorkflow && $request->routeIs('payment.legacy');
+        if ($request->routeIs('payment.erp.export')) {
+            abort_unless($erpWorkflow, 404);
+            $request->validate([
+                'search' => 'nullable|string|max:255', 'id_divisi' => 'nullable|integer',
+                'start_date' => 'nullable|date_format:Y-m-d', 'end_date' => 'nullable|date_format:Y-m-d',
+                'status_payment' => 'nullable|string|max:50', 'kategori_payment' => 'nullable|string|max:255',
+            ]);
+        }
         $search = $request->input('search');
         $start_date = $request->input('start_date');
         $end_date = $request->input('end_date');
@@ -109,6 +117,26 @@ class PaymentPlanController extends Controller
             }
         } elseif ($erpVisible) {
             $paymentPlansQuery->whereIn('id_payment', $erpWorkflow->stage(clone $erpVisible, $filter_status)->select('payment_id'));
+        }
+        if ($erpWorkflow && $request->routeIs('payment.erp.export')) {
+            $flow = $request->route('flow') === 'kas-bank' ? 'KAS_BANK' : 'MANUAL_HUTANG';
+            $paymentPlansQuery->select('transaksi_payment_plan.*')->whereHas('paymentCategory', fn ($query) =>
+                $query->where('cash_bank_flow', $flow));
+            if (! $request->boolean('all')) {
+                $paymentPlansQuery->where('status_payment', 'PENGAJUAN');
+            }
+
+            return response()->streamDownload(function () use ($paymentPlansQuery) {
+                $out = fopen('php://output', 'wb');
+                fputcsv($out, ['No. PP', 'Tanggal', 'Kategori', 'Divisi', 'Pemasok', 'Status', 'Nominal IDR'], ';', '"', '');
+                foreach ($paymentPlansQuery->lazy(250) as $payment) {
+                    $row = [$payment->no_transaksi, $payment->tgl_pengajuan, $payment->kategori_payment,
+                        $payment->divisi?->nama_divisi, $payment->vendor_toko, $payment->status_payment, $payment->nominal];
+                    fputcsv($out, array_map(static fn ($value) => preg_match('/^[[:space:]]*[=+@-]/', (string) $value)
+                        ? "'".$value : $value, $row), ';', '"', '');
+                }
+                fclose($out);
+            }, 'payment-plan-'.$request->route('flow').'.csv', ['Cache-Control' => 'private, no-store']);
         }
         $payment_plans = $paymentPlansQuery->paginate(50)->withQueryString();
         $erpStages = $erpVisible
@@ -179,6 +207,7 @@ class PaymentPlanController extends Controller
     public function create(Request $request)
     {
         $erpWorkflow = ErpPaymentWorkflow::enabled() ? app(ErpPaymentWorkflow::class) : null;
+        abort_if($request->routeIs('payment.erp.employee') && ! $erpWorkflow, 404);
         $actor = $erpWorkflow?->actor($request);
         if ($erpWorkflow) {
             $erpWorkflow->authorizeSubmission($actor);
@@ -193,6 +222,11 @@ class PaymentPlanController extends Controller
     }
 
     public function store(Request $request)
+    {
+        return $this->storeSubmission($request);
+    }
+
+    private function storeSubmission(Request $request, bool $fromCsv = false)
     {
         $erpWorkflow = ErpPaymentWorkflow::enabled() ? app(ErpPaymentWorkflow::class) : null;
         $actor = $erpWorkflow?->actor($request);
@@ -367,6 +401,10 @@ class PaymentPlanController extends Controller
             $committed = true;
             SystemLog::record('CREATE', 'Payment Plan', 'Menambahkan pengajuan: ' . $no_transaksi . ' - ' . $request->vendor_toko . ' (' . count($request->items) . ' item)');
 
+            if ($fromCsv) {
+                return $paymentPlan;
+            }
+
             $response = redirect()->route('payment.index')
                 ->with('success', "Pengajuan Berhasil Disimpan dengan No: {$no_transaksi}");
 
@@ -377,8 +415,86 @@ class PaymentPlanController extends Controller
             if (! $committed && $privateFiles) {
                 Storage::disk('local')->delete($privateFiles);
             }
+            if ($fromCsv) {
+                throw $e;
+            }
+
             return redirect()->back()->with('error', 'Gagal memproses pengajuan: ' . $e->getMessage());
         }
+    }
+
+    public function importErpCsv(Request $request)
+    {
+        $workflow = app(ErpPaymentWorkflow::class);
+        $actor = $workflow->actor($request);
+        $workflow->authorizeSubmission($actor);
+        $request->validate(['file_csv' => 'required|file|mimes:csv,txt|max:256']);
+        $file = $request->file('file_csv');
+        $handle = fopen($file->getPathname(), 'rb');
+        $header = ['id_divisi', 'tgl_pengajuan', 'kategori_payment', 'vendor_toko', 'penerima_pj', 'rekening_va', 'nominal', 'keterangan'];
+        $rows = [];
+        try {
+            $actual = fgetcsv($handle, 0, ';', '"', '') ?: [];
+            if ($actual !== []) {
+                $actual[0] = preg_replace('/^\xEF\xBB\xBF/', '', $actual[0] ?? '');
+            }
+            if ($actual !== $header) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['file_csv' => 'Gunakan kolom pada template Payment Plan ERP.']);
+            }
+            while (($line = fgetcsv($handle, 0, ';', '"', '')) !== false) {
+                if ($line === [null]) {
+                    continue;
+                }
+                if (count($line) !== count($header) || count($rows) >= 100) {
+                    throw \Illuminate\Validation\ValidationException::withMessages(['file_csv' => 'Format baris salah atau jumlah pengajuan melebihi 100.']);
+                }
+                $rows[] = array_combine($header, array_map(static fn ($cell) => trim((string) $cell), $line));
+            }
+        } finally {
+            fclose($handle);
+        }
+
+        if ($rows === []) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['file_csv' => 'CSV belum memuat pengajuan.']);
+        }
+        foreach ($rows as $row) {
+            $workflow->authorizeSubmission($actor, (int) $row['id_divisi']);
+        }
+        $signature = 'ERP CSV '.$actor['company'].' '.hash('sha256', json_encode($rows, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE));
+        $imported = DB::transaction(function () use ($request, $rows, $actor, $signature) {
+            DB::table('companies')->where('id', $actor['company'])->lockForUpdate()->first();
+            if (SystemLog::where('action', 'IMPORT')->where('module', 'Payment Plan')->where('description', $signature)->exists()) {
+                return false;
+            }
+            foreach ($rows as $row) {
+                $row = validator($row, [
+                    'id_divisi' => 'required|integer', 'tgl_pengajuan' => 'required|date_format:Y-m-d',
+                    'kategori_payment' => 'required|string|max:255', 'vendor_toko' => 'required|string|max:255',
+                    'penerima_pj' => 'required|string|max:255', 'rekening_va' => 'nullable|string|max:255',
+                    'nominal' => ['required', 'numeric', 'min:1', 'regex:/^\d{1,13}(?:\.\d{1,2})?$/D'],
+                    'keterangan' => 'required|string|max:2000',
+                ])->validate();
+                $row['items'] = [['keterangan' => $row['keterangan'], 'nominal' => $row['nominal']]];
+                $this->storeSubmission($request->duplicate(null, $row, null, null, []), fromCsv: true);
+            }
+            SystemLog::record('IMPORT', 'Payment Plan', $signature);
+
+            return true;
+        }, 3);
+
+        return redirect()->route('payment.index')->with('success', $imported
+            ? count($rows).' pengajuan berhasil diimpor.' : 'CSV ini sudah diimpor.');
+    }
+
+    public function erpCsvTemplate(Request $request)
+    {
+        $workflow = app(ErpPaymentWorkflow::class);
+        $actor = $workflow->actor($request);
+        $workflow->authorizeSubmission($actor);
+
+        return response()->streamDownload(static function () {
+            echo "id_divisi;tgl_pengajuan;kategori_payment;vendor_toko;penerima_pj;rekening_va;nominal;keterangan\n";
+        }, 'template-payment-plan-erp.csv');
     }
 
     public function edit($id)

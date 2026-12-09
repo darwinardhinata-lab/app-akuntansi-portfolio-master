@@ -1,5 +1,7 @@
 @php
     $label = match (true) {
+        $item->status_payment === 'POSTED' => 'Jurnal diposting',
+        $item->status_payment === 'PAID' => 'Pembayaran terkonfirmasi',
         (bool) $stage?->authorized_at => 'Diotorisasi General Manager',
         (bool) $stage?->director_approved_at => 'Menunggu otorisasi General Manager',
         (bool) $stage?->batch_id => 'Menunggu approval batch Direktur',
