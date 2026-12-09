@@ -1,5 +1,7 @@
 @php
-    $fileLimit = min(5 * 1024 * 1024, ini_parse_quantity(ini_get('upload_max_filesize')));
+    $appFileLimit = 5 * 1024 * 1024;
+    $phpFileLimit = ini_parse_quantity(ini_get('upload_max_filesize'));
+    $fileLimit = $phpFileLimit > 0 ? min($appFileLimit, $phpFileLimit) : $appFileLimit;
     $postLimit = ini_parse_quantity(ini_get('post_max_size'));
 @endphp
 <section class="border rounded p-3 mb-3" aria-labelledby="request-attachments-title">

@@ -369,7 +369,10 @@ class ErpPaymentNativeWorkflowTest extends TestCase
         $role = Role::create(['code' => Workflow::DIRECTOR, 'name' => 'Director']);
         $director->platformRoles()->attach($role->id, ['company_id' => $company->id]);
         $pdf = static fn ($name) => UploadedFile::fake()->createWithContent($name, "%PDF-1.4\n".$name."\n%%EOF");
-        $this->actingAs($manager)->get(route('payment.create'))->assertOk()->assertSee('Lampiran Pengajuan');
+        $form = $this->actingAs($manager)->get(route('payment.create'))->assertOk()->assertSee('Lampiran Pengajuan');
+        if (ini_parse_quantity(ini_get('upload_max_filesize')) <= 0) {
+            $form->assertSee('masing-masing 5 MB')->assertDontSee('masing-masing 0 MB');
+        }
         $this->post(route('payment.store'), [
             'id_divisi' => $division->id_divisi, 'tgl_pengajuan' => '2026-12-09', 'kategori_payment' => $category->name,
             'vendor_toko' => 'Vendor Uji', 'penerima_pj' => 'Pemohon Uji',
