@@ -220,12 +220,6 @@ class PaymentPlanController extends Controller
         }
         $divisi = MasterDivisi::where('status_aktif', 1)->when($actor, fn ($query) =>
             $query->whereKey($actor['divisions']))->orderBy('nama_divisi', 'asc')->get();
-        if ($request->boolean('division_options')) {
-            abort_unless($request->user()?->role === 'ADMIN', 403);
-
-            return response()->json($divisi->map->only(['id_divisi', 'nama_divisi']))
-                ->header('Cache-Control', 'private, no-store');
-        }
         $purchaseOrders = PurchaseOrder::whereIn('status', ['APPROVED', 'PARTIAL', 'RECEIVED'])
             ->orderBy('transaction_date', 'desc')->get();
         $payment_categories = PaymentCategory::active()->orderBy('name', 'asc')->get();

@@ -12,21 +12,23 @@ class DivisiTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_administrator_can_manage_and_refresh_the_active_payment_plan_divisions(): void
+    public function test_administrator_can_manage_divisions_listed_in_the_payment_plan_form(): void
     {
         config(['platform.finance_focus_navigation' => true, 'payment_plan_erp.enabled' => false]);
         $this->actingAs(User::factory()->create(['role' => 'ADMIN']));
-        $this->get(route('payment.create'))->assertOk()->assertSee('Kelola Bagian/Divisi')->assertSee(route('divisi.index'));
+        $this->get(route('payment.create'))->assertOk()
+            ->assertSee('id="payment-division"', false)
+            ->assertDontSee('Kelola Bagian/Divisi')
+            ->assertDontSee('Muat ulang daftar');
         $this->post(route('divisi.store'), [
             'kode_divisi' => 'qc', 'nama_divisi' => 'Quality Control', 'status_aktif' => '1',
         ])->assertRedirect(route('divisi.index'));
         $division = MasterDivisi::where('kode_divisi', 'QC')->sole();
-        $options = route('payment.create', ['division_options' => 1]);
-        $this->getJson($options)->assertOk()->assertJsonFragment(['id_divisi' => $division->id_divisi, 'nama_divisi' => 'QUALITY CONTROL']);
+        $this->get(route('payment.create'))->assertOk()->assertSee('QUALITY CONTROL');
         $this->put(route('divisi.update', $division->id_divisi), [
             'kode_divisi' => 'QC', 'nama_divisi' => 'Quality Assurance', 'status_aktif' => '0',
         ])->assertRedirect(route('divisi.index'));
-        $this->getJson($options)->assertExactJson([]);
+        $this->get(route('payment.create'))->assertOk()->assertDontSee('QUALITY ASSURANCE');
         $this->assertSame('QUALITY ASSURANCE', $division->fresh()->nama_divisi);
         $this->delete(route('divisi.destroy', $division->id_divisi))->assertRedirect(route('divisi.index'));
         $this->assertDatabaseMissing('master_divisi', ['id_divisi' => $division->id_divisi]);
@@ -37,7 +39,6 @@ class DivisiTest extends TestCase
         $division = MasterDivisi::create(['kode_divisi' => 'QC', 'nama_divisi' => 'QUALITY CONTROL', 'status_aktif' => true]);
         $staff = User::factory()->create(['role' => 'STAFF', 'id_divisi' => $division->id_divisi]);
         $this->actingAs($staff)->get(route('divisi.index'))->assertForbidden();
-        $this->getJson(route('payment.create', ['division_options' => 1]))->assertForbidden();
         $this->post(route('divisi.store'))->assertForbidden();
         $this->delete(route('divisi.destroy', $division->id_divisi))->assertForbidden();
 

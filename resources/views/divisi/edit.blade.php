@@ -3,7 +3,7 @@
 @section('top_bar_left')
     <a href="{{ route('divisi.index') }}" class="btn btn-sm btn-white border fw-bold shadow-sm text-secondary me-3" style="border-radius: 8px;">
         <i class="fa-solid fa-arrow-left me-1"></i> {{ __('erp.back_btn') }}</a>
-    <x-breadcrumb :links="[__('erp.bc_settings') => '#', __('erp.division_label') => route('divisi.index'), __('erp.bc_edit') => null]" />
+    <x-breadcrumb :links="[__('erp.master_data') => '#', __('erp.division_label') => route('divisi.index'), __('erp.bc_edit') => null]" />
 @endsection
 
 @section('content')

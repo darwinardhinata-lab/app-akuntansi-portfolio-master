@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('top_bar_left')
-    <x-breadcrumb :links="[__('erp.bc_settings') => '#', __('erp.division_label') => null]" />
+    <x-breadcrumb :links="[__('erp.master_data') => '#', __('erp.division_label') => null]" />
 @endsection
 
 @section('content')
