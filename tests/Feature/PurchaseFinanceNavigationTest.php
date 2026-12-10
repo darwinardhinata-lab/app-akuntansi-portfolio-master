@@ -40,7 +40,7 @@ class PurchaseFinanceNavigationTest extends TestCase
         $this->actingAs(new \App\Models\User(['name' => 'Admin', 'role' => 'ADMIN']));
         $xpath = $this->renderNavigation('payment.index');
 
-        foreach (['sectionInflow', 'sectionOutflow', 'sectionWarehouse', 'sectionManufaktur', 'sectionCustoms', 'menuAset'] as $section) {
+        foreach (['sectionInflow', 'sectionOutflow', 'sectionWarehouse', 'sectionManufaktur', 'sectionCustoms', 'sectionMaster', 'menuAset'] as $section) {
             $this->assertSame(0, $xpath->query('//*[@id="'.$section.'"]')->length, $section);
         }
 
@@ -48,16 +48,14 @@ class PurchaseFinanceNavigationTest extends TestCase
             $this->assertSame(1, $xpath->query('//aside//a[@href="'.route($route).'"]')->length, $route);
         }
 
-        $this->assertSame(1, $xpath->query('//*[@id="sectionMaster"]//a[@href="'.route('divisi.index').'"]')->length);
-        $this->assertSame(0, $xpath->query('//*[@id="sectionMaster"]//a[@href="'.route('product.index').'"]')->length);
+        $this->assertSame(1, $xpath->query('//*[@id="sectionAdministration"]//a[@href="'.route('divisi.index').'"]')->length);
 
         $divisionNavigation = $this->renderNavigation('divisi.index');
-        $this->assertSame('true', $divisionNavigation->query('//a[@href="#sectionMaster"]')->item(0)->getAttribute('aria-expanded'));
-        $this->assertSame('false', $divisionNavigation->query('//a[@href="#sectionAdministration"]')->item(0)->getAttribute('aria-expanded'));
+        $this->assertSame('true', $divisionNavigation->query('//a[@href="#sectionAdministration"]')->item(0)->getAttribute('aria-expanded'));
 
         $this->actingAs(new \App\Models\User(['name' => 'Staff', 'role' => 'STAFF']));
         $staffNavigation = $this->renderNavigation('payment.index');
-        $this->assertSame(0, $staffNavigation->query('//*[@id="sectionMaster"]')->length);
+        $this->assertSame(0, $staffNavigation->query('//aside//a[@href="'.route('divisi.index').'"]')->length);
 
         foreach (['budgeting.index', 'reports.cogs', 'customs-settings.edit'] as $route) {
             $this->assertTrue(Route::has($route));
@@ -161,7 +159,7 @@ class PurchaseFinanceNavigationTest extends TestCase
         $this->actingAs(new \App\Models\User(['name' => 'Admin', 'role' => 'ADMIN']));
         foreach ([
             'product.index' => 'sectionMaster',
-            'divisi.index' => 'sectionMaster',
+            'divisi.index' => 'sectionAdministration',
             'budgeting.index' => 'sectionAkuntansi',
             'payment-category.index' => 'sectionAkuntansi',
             'company.edit' => 'sectionAdministration',

@@ -864,44 +864,32 @@
         </div>
         @endif
 
-        @endunless
-
-        @php($canManageDivisions = auth()->user()?->role === 'ADMIN')
-        @if(!$financeFocus || $canManageDivisions)
         <div class="nav-section-label">{{ __('erp.settings_navigation') }}</div>
         {{-- ================================================================
              SECTION: MASTER DATA
         ================================================================ --}}
         <div class="nav-section">
-            <a href="#sectionMaster" data-bs-toggle="collapse" class="section-toggle {{ request()->routeIs('product.*', 'divisi.*') ? 'active' : '' }}" aria-expanded="{{ request()->routeIs('product.*', 'divisi.*') ? 'true' : 'false' }}">
+            <a href="#sectionMaster" data-bs-toggle="collapse" class="section-toggle {{ request()->routeIs('product.*') ? 'active' : '' }}" aria-expanded="{{ request()->routeIs('product.*') ? 'true' : 'false' }}">
                 <span class="section-icon"><i class="fa-solid fa-database text-info"></i></span>
                 <span class="section-text">{{ __('erp.master_data') }}</span>
                 <i class="fa-solid fa-chevron-down section-chevron"></i>
             </a>
-            <div class="collapse section-collapse {{ request()->routeIs('product.*', 'divisi.*') ? 'show' : '' }}" id="sectionMaster">
+            <div class="collapse section-collapse {{ request()->routeIs('product.*') ? 'show' : '' }}" id="sectionMaster">
 
-                @unless($financeFocus)
                 <a href="{{ route('product.index') }}" class="nav-link {{ request()->routeIs('product.*') ? 'active' : '' }}">
                     <span class="nav-icon"><i class="fa-solid fa-box-open text-info"></i></span>
                     <span class="nav-text">{{ __('erp.master_product') }}</span>
                 </a>
-                @endunless
-                @if($canManageDivisions)
-                <a href="{{ route('divisi.index') }}" class="nav-link {{ request()->routeIs('divisi.*') ? 'active' : '' }}">
-                    <span class="nav-icon"><i class="fa-solid fa-sitemap text-secondary"></i></span>
-                    <span class="nav-text">{{ __('erp.master_division') }}</span>
-                </a>
-                @endif
 
 
             </div>
         </div>
 
-        @endif
+        @endunless
 
         @auth
         <div class="nav-section">
-            @php($administrationActive = request()->routeIs('platform.*', 'company.*', 'users.*', 'logs.*', 'customs-settings.*'))
+            @php($administrationActive = request()->routeIs('platform.*', 'company.*', 'users.*', 'logs.*', 'customs-settings.*', 'divisi.*'))
             <a href="#sectionAdministration" data-bs-toggle="collapse" class="section-toggle {{ $administrationActive ? 'active' : '' }}" aria-expanded="{{ $administrationActive ? 'true' : 'false' }}">
                 <span class="section-icon"><i class="fa-solid fa-sliders"></i></span>
                 <span class="section-text">{{ __('erp.administration_navigation') }}</span>
@@ -917,6 +905,10 @@
                     <span class="nav-text">{{ __('erp.bc_company_profile') }}</span>
                 </a>
             @if(auth()->check() && auth()->user()->role === 'ADMIN')
+            <a href="{{ route('divisi.index') }}" class="nav-link {{ request()->routeIs('divisi.*') ? 'active' : '' }}">
+                <span class="nav-icon"><i class="fa-solid fa-sitemap text-secondary"></i></span>
+                <span class="nav-text">{{ __('erp.master_division') }}</span>
+            </a>
             @unless($financeFocus)
             <a href="{{ route('customs-settings.edit') }}" class="nav-link {{ request()->routeIs('customs-settings.*') ? 'active' : '' }}">
                 <span class="nav-icon"><i class="fa-solid fa-sliders text-info"></i></span>

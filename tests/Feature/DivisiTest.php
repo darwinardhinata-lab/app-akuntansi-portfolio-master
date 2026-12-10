@@ -26,7 +26,7 @@ class DivisiTest extends TestCase
         $division = MasterDivisi::where('kode_divisi', 'QC')->sole();
         $this->get(route('payment.create'))->assertOk()->assertSee('QUALITY CONTROL');
         $this->put(route('divisi.update', $division->id_divisi), [
-            'kode_divisi' => 'QC', 'nama_divisi' => 'Quality Assurance', 'status_aktif' => '0',
+            'kode_divisi' => 'QC', 'nama_divisi' => 'Quality Assurance',
         ])->assertRedirect(route('divisi.index'));
         $this->get(route('payment.create'))->assertOk()->assertDontSee('QUALITY ASSURANCE');
         $this->assertSame('QUALITY ASSURANCE', $division->fresh()->nama_divisi);

@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('top_bar_left')
-    <x-breadcrumb :links="[__('erp.master_data') => '#', __('erp.division_label') => null]" />
+    <x-breadcrumb :links="[__('erp.bc_settings') => '#', __('erp.division_label') => null]" />
 @endsection
 
 @section('content')
@@ -53,7 +53,7 @@
                     <tr>
                         <th class="ps-4 py-3">{{ __('erp.code_label') }}</th>
                         <th class="py-3">{{ __('erp.division_name') }}</th>
-                        <th class="text-center py-3">{{ __('erp.active_status') }}</th>
+                        <th class="text-center py-3">{{ __('erp.total_account_plots') }}</th>
                         <th class="text-center pe-4 py-3">{{ __('erp.action') }}</th>
                     </tr>
                 </thead>
@@ -62,7 +62,7 @@
                     <tr>
                         <td class="ps-4 py-3"><span class="badge bg-light text-dark border fw-bold">{{ $div->kode_divisi }}</span></td>
                         <td class="py-3 fw-bold text-dark">{{ $div->nama_divisi }}</td>
-                        <td class="text-center py-3">{{ __($div->status_aktif ? 'erp.status_active' : 'erp.status_inactive') }}</td>
+                        <td class="text-center py-3">{{ $div->akun_count ?? 0 }}</td>
                         <td class="text-center pe-4 py-3">
                             <div class="btn-group">
                                 <button type="button" onclick="showEntityLog('{{ $div->kode_divisi }}')" class="btn btn-sm btn-outline-info shadow-sm" title="{{ __('erp.activity_log') }}"><i class="fa-solid fa-clock-rotate-left"></i></button>

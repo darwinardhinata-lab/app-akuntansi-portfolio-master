@@ -3,7 +3,7 @@
 @section('top_bar_left')
     <a href="{{ route('divisi.index') }}" class="btn btn-sm btn-white border fw-bold shadow-sm text-secondary me-3" style="border-radius: 8px;">
         <i class="fa-solid fa-arrow-left me-1"></i> {{ __('erp.back_btn') }}</a>
-    <x-breadcrumb :links="[__('erp.master_data') => '#', __('erp.division_label') => route('divisi.index'), __('erp.bc_edit') => null]" />
+    <x-breadcrumb :links="[__('erp.bc_settings') => '#', __('erp.division_label') => route('divisi.index'), __('erp.bc_edit') => null]" />
 @endsection
 
 @section('content')
@@ -46,7 +46,6 @@
                     </div>
                     <div class="col-12">
                         <div class="form-check form-switch">
-                            <input type="hidden" name="status_aktif" value="0">
                             <input class="form-check-input" type="checkbox" name="status_aktif" value="1" id="statusAktif" {{ old('status_aktif', $divisi->status_aktif) ? 'checked' : '' }}>
                             <label class="form-check-label fw-bold" for="statusAktif">{{ __('erp.active_status') }}</label>
                             <div class="form-text">{{ __('erp.inactive_division_hint') }}</div>

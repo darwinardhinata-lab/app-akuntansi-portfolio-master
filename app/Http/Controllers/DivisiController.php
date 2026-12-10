@@ -121,17 +121,19 @@ class DivisiController extends Controller
         if ($id !== null) {
             $unique->ignore($id, 'id_divisi');
         }
-        $request->merge([
-            'kode_divisi' => is_string($request->kode_divisi) ? mb_strtoupper(trim($request->kode_divisi)) : $request->kode_divisi,
-            'nama_divisi' => is_string($request->nama_divisi) ? mb_strtoupper(trim($request->nama_divisi)) : $request->nama_divisi,
-        ]);
+        if (is_string($request->kode_divisi)) {
+            $request->merge(['kode_divisi' => strtoupper($request->kode_divisi)]);
+        }
         $data = $request->validate([
             'kode_divisi' => ['required', 'string', 'max:10', $unique],
             'nama_divisi' => ['required', 'string', 'max:50'],
-            'status_aktif' => ['sometimes', 'boolean'],
         ]);
 
-        return $data + ['status_aktif' => false];
+        return [
+            'kode_divisi' => $data['kode_divisi'],
+            'nama_divisi' => strtoupper($data['nama_divisi']),
+            'status_aktif' => $request->has('status_aktif') ? 1 : 0,
+        ];
     }
 
     private function isManagerScope(string $code): bool
