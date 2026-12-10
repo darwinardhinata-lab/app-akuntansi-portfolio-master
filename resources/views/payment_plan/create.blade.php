@@ -20,13 +20,23 @@
                 <div class="row">
 
                     <div class="col-md-6 mb-3">
-                        <label class="form-label fw-bold text-dark">{{ __('erp.select_division_required') }}</label>
-                        <select name="id_divisi" class="form-select" required>
+                        <div class="d-flex flex-wrap align-items-baseline justify-content-between gap-1">
+                            <label for="payment-division" class="form-label fw-bold text-dark">{{ __('erp.select_division_required') }}</label>
+                            @if(auth()->user()?->role === 'ADMIN')
+                                <div class="d-flex gap-2 small">
+                                    <a href="{{ route('divisi.index') }}" target="_blank" rel="noopener">{{ __('erp.manage_payment_divisions') }}</a>
+                                    <button type="button" id="refresh-payment-divisions" class="btn btn-link p-0 small"
+                                            data-options-url="{{ route('payment.create', ['division_options' => 1]) }}">{{ __('erp.refresh_division_options') }}</button>
+                                </div>
+                            @endif
+                        </div>
+                        <select name="id_divisi" id="payment-division" class="form-select" required>
                             <option value="">{{ __('erp.select_division_ph') }}</option>
                             @foreach($divisi as $div)
-                                <option value="{{ $div->id_divisi }}">{{ $div->nama_divisi }}</option>
+                                <option value="{{ $div->id_divisi }}" @selected(old('id_divisi') == $div->id_divisi)>{{ $div->nama_divisi }}</option>
                             @endforeach
                         </select>
+                        <small id="payment-division-feedback" class="text-muted" role="status"></small>
                     </div>
 
                     @unless($erpWorkflow ?? null)
@@ -226,6 +236,33 @@
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script>
+(() => {
+    const refresh = document.getElementById('refresh-payment-divisions');
+    if (!refresh) return;
+
+    const select = document.getElementById('payment-division');
+    const feedback = document.getElementById('payment-division-feedback');
+    refresh.addEventListener('click', async () => {
+        refresh.disabled = true;
+        feedback.textContent = '';
+        try {
+            const response = await fetch(refresh.dataset.optionsUrl, { headers: { Accept: 'application/json' } });
+            if (!response.ok) throw new Error();
+            const divisions = await response.json();
+            const selected = select.value;
+            const available = divisions.some(division => String(division.id_divisi) === selected);
+            select.replaceChildren(select.options[0], ...divisions.map(division =>
+                new Option(division.nama_divisi, division.id_divisi)
+            ));
+            select.value = available ? selected : '';
+            feedback.textContent = selected && !available ? @json(__('erp.division_unavailable')) : @json(__('erp.division_options_refreshed'));
+        } catch {
+            feedback.textContent = @json(__('erp.division_refresh_failed'));
+        } finally {
+            refresh.disabled = false;
+        }
+    });
+})();
     function formatRupiah(angka) {
         if (!angka) return '';
         let number_string = angka.toString(), sisa = number_string.length % 3,

@@ -215,11 +215,17 @@ class PaymentPlanController extends Controller
         $erpWorkflow = ErpPaymentWorkflow::enabled() ? app(ErpPaymentWorkflow::class) : null;
         abort_if($request->routeIs('payment.erp.employee') && ! $erpWorkflow, 404);
         $actor = $erpWorkflow?->actor($request);
-        if ($erpWorkflow) {
+        if ($erpWorkflow && $request->user()?->role !== 'ADMIN') {
             $erpWorkflow->authorizeSubmission($actor);
         }
         $divisi = MasterDivisi::where('status_aktif', 1)->when($actor, fn ($query) =>
             $query->whereKey($actor['divisions']))->orderBy('nama_divisi', 'asc')->get();
+        if ($request->boolean('division_options')) {
+            abort_unless($request->user()?->role === 'ADMIN', 403);
+
+            return response()->json($divisi->map->only(['id_divisi', 'nama_divisi']))
+                ->header('Cache-Control', 'private, no-store');
+        }
         $purchaseOrders = PurchaseOrder::whereIn('status', ['APPROVED', 'PARTIAL', 'RECEIVED'])
             ->orderBy('transaction_date', 'desc')->get();
         $payment_categories = PaymentCategory::active()->orderBy('name', 'asc')->get();
@@ -253,7 +259,7 @@ class PaymentPlanController extends Controller
             \App\Support\PaymentFundingAccount::resolve($request->jenis_transaksi);
         }
         $request->validate([
-            'id_divisi' => 'required|exists:master_divisi,id_divisi',
+            'id_divisi' => ['required', \Illuminate\Validation\Rule::exists('master_divisi', 'id_divisi')->where('status_aktif', true)],
             'tgl_pengajuan' => 'required|date',
             'tgl_transaksi' => 'nullable|date',
             'jenis_transaksi' => 'required',
@@ -278,6 +284,9 @@ class PaymentPlanController extends Controller
         DB::beginTransaction();
 
         try {
+            if (!MasterDivisi::whereKey($request->id_divisi)->where('status_aktif', true)->lockForUpdate()->first()) {
+                throw \Illuminate\Validation\ValidationException::withMessages(['id_divisi' => __('erp.division_unavailable')]);
+            }
             $no_transaksi = $this->generateNoTransaksi(
                 $request->id_divisi,
                 $request->tgl_pengajuan,

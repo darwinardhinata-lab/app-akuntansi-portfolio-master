@@ -44,7 +44,7 @@ class PurchaseFinanceNavigationTest extends TestCase
             $this->assertSame(0, $xpath->query('//*[@id="'.$section.'"]')->length, $section);
         }
 
-        foreach (['payment.index', 'account.index', 'jurnal.index', 'buku-besar.index', 'reports.ap_subledger', 'users.index'] as $route) {
+        foreach (['payment.index', 'account.index', 'jurnal.index', 'buku-besar.index', 'reports.ap_subledger', 'users.index', 'divisi.index'] as $route) {
             $this->assertSame(1, $xpath->query('//aside//a[@href="'.route($route).'"]')->length, $route);
         }
 

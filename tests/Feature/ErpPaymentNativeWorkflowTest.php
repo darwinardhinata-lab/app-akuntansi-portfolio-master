@@ -155,6 +155,14 @@ class ErpPaymentNativeWorkflowTest extends TestCase
         $this->assertDatabaseHas('erp_payment_workflows', [
             'payment_id' => $payment->id_payment, 'request_status' => 'submitted', 'batch_id' => null,
         ]);
+        $administrator = $actor([]);
+        $administrator->forceFill(['role' => 'ADMIN'])->save();
+        $this->actingAs($administrator)->from(route('divisi.edit', $division->id_divisi))
+            ->put(route('divisi.update', $division->id_divisi), [
+                'kode_divisi' => $division->kode_divisi, 'nama_divisi' => 'Operasional Baru', 'status_aktif' => '1',
+            ])->assertRedirect(route('divisi.edit', $division->id_divisi))->assertSessionHasErrors('nama_divisi');
+        $this->assertSame('Operasional', $division->fresh()->nama_divisi);
+        $this->actingAs($manager);
         $this->get($attachment)->assertOk()->assertHeader('Content-Type', 'application/pdf');
         $this->actingAs($otherManager)->get(route('payment.index'))->assertOk()->assertDontSee('Contoh tagihan ERP');
         $this->get($requestForm)->assertNotFound();

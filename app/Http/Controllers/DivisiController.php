@@ -5,9 +5,21 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\SystemLog;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class DivisiController extends Controller
 {
+    public function __construct()
+    {
+        $this->middleware(function ($request, $next) {
+            abort_unless($request->user()?->role === 'ADMIN', 403);
+
+            return $next($request);
+        });
+    }
+
     public function index(Request $request)
     {
         $search = $request->input('search');
@@ -32,25 +44,20 @@ class DivisiController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
-            'kode_divisi' => 'required|unique:master_divisi,kode_divisi|max:10',
-            'nama_divisi' => 'required|max:50'
-        ]);
+        $data = $this->validatedDivision($request);
 
         DB::table('master_divisi')->insert([
-            'kode_divisi'  => strtoupper($request->kode_divisi),
-            'nama_divisi'  => strtoupper($request->nama_divisi),
-            'status_aktif' => $request->has('status_aktif') ? 1 : 0,
+            ...$data,
             'created_at'   => now(),
             'updated_at'   => now(),
         ]);
 
-        SystemLog::record('CREATE', 'Divisi', 'Menambahkan divisi baru: ' . strtoupper($request->kode_divisi) . ' - ' . strtoupper($request->nama_divisi));
+        SystemLog::record('CREATE', 'Divisi', 'Menambahkan divisi baru: '.$data['kode_divisi'].' - '.$data['nama_divisi']);
 
         return redirect()->route('divisi.index')->with('success', 'Divisi baru berhasil ditambahkan!');
     }
 
-    public function edit($id)
+    public function edit(int $id)
     {
         $divisi = DB::table('master_divisi')->where('id_divisi', $id)->first();
 
@@ -61,47 +68,75 @@ class DivisiController extends Controller
         return view('divisi.edit', compact('divisi'));
     }
 
-    public function update(Request $request, $id)
+    public function update(Request $request, int $id)
     {
-        $request->validate([
-            // FIX: kode_divisi unik kecuali untuk baris yang sedang diedit (ignore ID sendiri)
-            'kode_divisi' => 'required|max:10|unique:master_divisi,kode_divisi,' . $id . ',id_divisi',
-            'nama_divisi' => 'required|max:50'
-        ]);
-
-        DB::table('master_divisi')->where('id_divisi', $id)->update([
-            'kode_divisi'  => strtoupper($request->kode_divisi),
-            'nama_divisi'  => strtoupper($request->nama_divisi),
-            'status_aktif' => $request->has('status_aktif') ? 1 : 0,
-            'updated_at'   => now(),
-        ]);
-
-        SystemLog::record('UPDATE', 'Divisi', 'Mengubah data divisi: ' . strtoupper($request->kode_divisi) . ' - ' . strtoupper($request->nama_divisi));
+        $data = $this->validatedDivision($request, $id);
+        DB::transaction(function () use ($id, $data) {
+            $query = DB::table('master_divisi')->where('id_divisi', $id);
+            $division = (clone $query)->lockForUpdate()->first();
+            abort_unless($division, 404);
+            if ($division->kode_divisi !== $data['kode_divisi'] && $this->isManagerScope($division->kode_divisi)) {
+                throw ValidationException::withMessages(['kode_divisi' => __('erp.division_code_in_use')]);
+            }
+            // The division name forms part of the signed Payment Plan fingerprint.
+            if ($division->nama_divisi !== $data['nama_divisi'] && Schema::hasTable('erp_payment_workflows')
+                && DB::table('erp_payment_workflows as workflow')
+                    ->join('transaksi_payment_plan as payment', 'payment.id_payment', '=', 'workflow.payment_id')
+                    ->where('payment.id_divisi', $id)->whereNotIn('payment.status_payment', ['POSTED', 'REJECTED'])
+                    ->where('workflow.request_status', '!=', 'rejected')->exists()) {
+                throw ValidationException::withMessages(['nama_divisi' => __('erp.division_pending_payment')]);
+            }
+            $query->update($data + ['updated_at' => now()]);
+            SystemLog::record('UPDATE', 'Divisi', 'Mengubah data divisi: '.$data['kode_divisi'].' - '.$data['nama_divisi']);
+        }, 3);
 
         return redirect()->route('divisi.index')->with('success', 'Data Divisi berhasil diperbarui!');
     }
 
-    // FIX: Method destroy() sebelumnya tidak ada, padahal route divisi.destroy sudah terdaftar.
-    // Ditambahkan dengan pengecekan apakah divisi masih digunakan di payment plan.
-    public function destroy($id)
+    public function destroy(int $id)
     {
-        // Cek apakah divisi masih digunakan di transaksi payment plan
-        $isUsed = DB::table('transaksi_payment_plan')
-            ->where('id_divisi', $id)
-            ->exists();
+        $deleted = DB::transaction(function () use ($id) {
+            $query = DB::table('master_divisi')->where('id_divisi', $id);
+            $division = (clone $query)->lockForUpdate()->first();
+            abort_unless($division, 404);
+            if ($this->isManagerScope($division->kode_divisi)
+                || DB::table('users')->where('id_divisi', $id)->exists()
+                || DB::table('transaksi_payment_plan')->where('id_divisi', $id)->exists()) {
+                return false;
+            }
+            $query->delete();
+            SystemLog::record('DELETE', 'Divisi', 'Menghapus divisi dengan ID: '.$id);
 
-        if ($isUsed) {
-            return redirect()->back()->with('error', 'Gagal: Divisi ini masih memiliki data transaksi Payment Plan dan tidak dapat dihapus.');
+            return true;
+        }, 3);
+
+        return $deleted
+            ? redirect()->route('divisi.index')->with('success', 'Data Divisi berhasil dihapus!')
+            : redirect()->route('divisi.index')->with('error', __('erp.division_delete_in_use'));
+    }
+
+    private function validatedDivision(Request $request, ?int $id = null): array
+    {
+        $unique = Rule::unique('master_divisi', 'kode_divisi');
+        if ($id !== null) {
+            $unique->ignore($id, 'id_divisi');
         }
+        $request->merge([
+            'kode_divisi' => is_string($request->kode_divisi) ? mb_strtoupper(trim($request->kode_divisi)) : $request->kode_divisi,
+            'nama_divisi' => is_string($request->nama_divisi) ? mb_strtoupper(trim($request->nama_divisi)) : $request->nama_divisi,
+        ]);
+        $data = $request->validate([
+            'kode_divisi' => ['required', 'string', 'max:10', $unique],
+            'nama_divisi' => ['required', 'string', 'max:50'],
+            'status_aktif' => ['sometimes', 'boolean'],
+        ]);
 
-        $deleted = DB::table('master_divisi')->where('id_divisi', $id)->delete();
+        return $data + ['status_aktif' => false];
+    }
 
-        if (!$deleted) {
-            return redirect()->back()->with('error', 'Data divisi tidak ditemukan!');
-        }
-
-        SystemLog::record('DELETE', 'Divisi', 'Menghapus divisi dengan ID: ' . $id);
-
-        return redirect()->route('divisi.index')->with('success', 'Data Divisi berhasil dihapus!');
+    private function isManagerScope(string $code): bool
+    {
+        return collect(config('payment_plan_erp.manager_division_codes', []))->flatten()
+            ->contains(fn ($assigned) => strcasecmp((string) $assigned, $code) === 0);
     }
 }

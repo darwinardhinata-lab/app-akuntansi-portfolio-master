@@ -46,6 +46,7 @@
                     </div>
                     <div class="col-12">
                         <div class="form-check form-switch">
+                            <input type="hidden" name="status_aktif" value="0">
                             <input class="form-check-input" type="checkbox" name="status_aktif" value="1" id="statusAktif" {{ old('status_aktif', $divisi->status_aktif) ? 'checked' : '' }}>
                             <label class="form-check-label fw-bold" for="statusAktif">{{ __('erp.active_status') }}</label>
                             <div class="form-text">{{ __('erp.inactive_division_hint') }}</div>

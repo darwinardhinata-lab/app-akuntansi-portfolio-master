@@ -137,9 +137,9 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/divisi', [DivisiController::class, 'index'])->name('divisi.index');
     Route::get('/divisi/create', [DivisiController::class, 'create'])->name('divisi.create');
     Route::post('/divisi/store', [DivisiController::class, 'store'])->name('divisi.store');
-    Route::get('/divisi/{id}/edit', [DivisiController::class, 'edit'])->name('divisi.edit');
-    Route::put('/divisi/{id}/update', [DivisiController::class, 'update'])->name('divisi.update');
-    Route::delete('/divisi/{id}/delete', [DivisiController::class, 'destroy'])->name('divisi.destroy');
+    Route::get('/divisi/{id}/edit', [DivisiController::class, 'edit'])->whereNumber('id')->name('divisi.edit');
+    Route::put('/divisi/{id}/update', [DivisiController::class, 'update'])->whereNumber('id')->name('divisi.update');
+    Route::delete('/divisi/{id}/delete', [DivisiController::class, 'destroy'])->whereNumber('id')->name('divisi.destroy');
 
     // --- PAYMENT PLAN ---
     Route::post('/accounting-periods', [\App\Http\Controllers\AccountingPeriodController::class, 'update'])->name('accounting-periods.update');
