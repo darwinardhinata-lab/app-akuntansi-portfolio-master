@@ -30,7 +30,6 @@
 @if($maySubmit)
     <button type="button" class="btn btn-info text-white" data-bs-toggle="modal" data-bs-target="#erpImportModal">{{ __('erp.import_csv_btn') }}</button>
     <a class="btn btn-primary" href="{{ route('payment.create') }}">{{ __('erp.create_manual_btn') }}</a>
-    <a class="btn btn-warning" href="{{ route('payment.erp.employee') }}">Form Karyawan</a>
 
     <div class="modal fade" id="erpImportModal" tabindex="-1" aria-labelledby="erpImportHeading" aria-hidden="true">
         <div class="modal-dialog">
@@ -53,5 +52,4 @@
 @else
     <button type="button" class="btn btn-info text-white" disabled title="Memerlukan role Manager Divisi">{{ __('erp.import_csv_btn') }}</button>
     <button type="button" class="btn btn-primary" disabled title="Memerlukan role Manager Divisi">{{ __('erp.create_manual_btn') }}</button>
-    <button type="button" class="btn btn-warning" disabled title="Memerlukan role Manager Divisi">Form Karyawan</button>
 @endif

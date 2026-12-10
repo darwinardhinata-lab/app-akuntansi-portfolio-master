@@ -51,11 +51,6 @@
                 <i class="fa-solid fa-plus me-1"></i> {{ __('erp.create_manual_btn') }}
             </a>
             @endif
-            @if(!($erpWorkflow ?? null))
-            <a href="{{ route('payment.public_form') }}" target="_blank" class="btn btn-warning fw-bold px-3 shadow-sm flex-grow-1 flex-md-grow-0">
-                <i class="fa-solid fa-users me-1"></i> Form Karyawan
-            </a>
-            @endif
         </div>
     </div>
 

@@ -120,8 +120,8 @@ class ErpPaymentNativeWorkflowTest extends TestCase
             ->assertDontSee('Cetak Settlement')->assertDontSee('Siapkan Batch Pembayaran');
         config([
             'payment_plan_erp.translation.display_enabled' => true,
-            'payment_plan_erp.translation.office_url' => 'http://finance-test.tail1234.ts.net:8443',
-            'payment_plan_erp.translation.office_api_key' => 'fixture-key',
+            'payment_plan_erp.translation.office_url' => 'https://example-device.example-tailnet.ts.net',
+            'payment_plan_erp.translation.office_api_key' => '',
             'payment_plan_erp.translation.chinese_target' => 'zh-Hans',
         ]);
         \Illuminate\Support\Facades\Http::fake(static fn (\Illuminate\Http\Client\Request $request) =>
@@ -141,7 +141,7 @@ class ErpPaymentNativeWorkflowTest extends TestCase
             'payment_plan_erp.translation.office_api_key' => '',
             'payment_plan_erp.translation.chinese_target' => 'zh',
             'payment_plan_erp.translation.enabled' => true,
-            'payment_plan_erp.translation.url' => 'http://mgi-libretranslate.railway.internal:5000',
+            'payment_plan_erp.translation.url' => '',
         ]);
         \Illuminate\Support\Facades\Http::fake(static function (\Illuminate\Http\Client\Request $request) {
             $prefix = $request['target'] === 'zh' ? '译文 ' : 'Translation ';
@@ -338,7 +338,7 @@ class ErpPaymentNativeWorkflowTest extends TestCase
         $file = fn (string $csv = '') => UploadedFile::fake()->createWithContent('pengajuan.csv', $csv ?: $contents);
         $this->actingAs($manager)->get(route('payment.index'))->assertOk()
             ->assertSee('Export')->assertSee('Posting Jurnal')->assertSee('erpImportModal')
-            ->assertSee(route('payment.create'))->assertSee(route('payment.erp.employee'));
+            ->assertSee(route('payment.create'))->assertDontSee(route('payment.erp.employee'))->assertDontSeeText('Form Karyawan');
         $this->get(route('payment.erp.employee'))->assertOk()->assertSee('Form Karyawan');
         $this->get(route('payment.erp.template'))->assertOk();
         $this->post(route('payment.erp.import'), ['file_csv' => $file()])->assertRedirect(route('payment.index'));
@@ -372,12 +372,28 @@ class ErpPaymentNativeWorkflowTest extends TestCase
         $admin->companies()->attach($company->id, ['is_default' => true]);
 
         $this->get(route('payment.index'))->assertOk()
-            ->assertSee(route('payment.create'))->assertSee(route('payment.erp.employee'))
+            ->assertSee(route('payment.create'))->assertDontSee(route('payment.erp.employee'))->assertDontSeeText('Form Karyawan')
             ->assertSee(route('payment.erp.batch.create'))->assertSee(route('payment.index', ['status_payment' => 'paid']));
         $this->get(route('payment.create'))->assertOk()->assertSee('Finance Aktif')->assertSee('Gudang Aktif')
             ->assertDontSee('Divisi Diarsipkan');
         $this->get(route('payment.erp.template'))->assertOk();
         $this->get(route('payment.erp.employee'))->assertOk()->assertSee('Form Karyawan');
+        foreach ([
+            'zh_CN' => ['搜索、选择或输入供应商名称', '保存申请', '申请附件', '选择文件', '未选择文件', '年/月/日', '件'],
+            'en' => ['Search, select, or type a supplier', 'Save Request', 'Request Attachments', 'Choose File', 'No file selected', 'mm/dd/yyyy', 'Pcs'],
+            'id' => ['Cari, pilih, atau ketik nama pemasok', 'Simpan Pengajuan', 'Lampiran Pengajuan', 'Pilih File', 'Tidak ada file dipilih', 'hh/bb/tttt', 'Pcs'],
+        ] as $locale => [$vendor, $save, $attachments, $picker, $empty, $date, $unit]) {
+            $form = $this->withSession(['locale' => $locale])->get(route('payment.create'))->assertOk();
+            foreach ([$vendor, $save, $attachments, $picker, $empty, $date] as $text) {
+                $form->assertSeeText($text);
+            }
+            $form->assertSee('placeholder="'.$unit.'"', false)
+                ->assertSee('name="items[__IDX__][bukti_file]"', false)
+                ->assertSee('name="request_attachments[]"', false);
+            if ($locale !== 'id') {
+                $form->assertDontSeeText('Simpan Pengajuan')->assertDontSeeText('Lampiran Pengajuan');
+            }
+        }
         $this->get(route('payment.erp.batch.create'))->assertOk();
         $category = PaymentCategory::active()->where('name', 'PEMBELIAN & OPERASIONAL')->sole();
         $payload = [
