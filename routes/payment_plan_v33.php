@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\PaymentPlan\Native\HistoryArchive;
 use App\Modules\PaymentPlan\Http\Controllers\WorkflowController;
 use Illuminate\Support\Facades\Route;
 
@@ -16,3 +17,4 @@ Route::middleware('auth')->prefix('payment-plan/api')->name('payment-plan-v33.')
 Route::get('/payment-plan/bank', [WorkflowController::class, 'workspace'])->middleware('auth')->name('payment-plan-v33.workspace');
 Route::get('/payment-plan/bank/idr3/movements', [WorkflowController::class, 'idr3Movements'])->middleware('auth')->name('payment-plan-v33.idr3-movements');
 Route::get('/payment-plan/bank/{id}/print', [WorkflowController::class, 'printRequest'])->middleware('auth')->name('payment-plan-v33.print');
+Route::get('/payment-plan/archive', HistoryArchive::class)->middleware('auth')->name('payment.archive');

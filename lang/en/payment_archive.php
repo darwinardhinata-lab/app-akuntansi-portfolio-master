@@ -1,0 +1,32 @@
+<?php
+
+return [
+    'title' => 'Historical Transactions',
+    'source' => 'MGI Finance · :count historical rows · Read-only',
+    'search' => 'Find transactions',
+    'search_hint' => 'Reference, account code, or amount',
+    'from' => 'From',
+    'to' => 'Through',
+    'find' => 'Search',
+    'reset' => 'Clear',
+    'reference' => 'Source reference',
+    'date' => 'Source date',
+    'amount' => 'Source amount',
+    'type' => 'Transaction type',
+    'match' => 'Match against ERP backup',
+    'repeated' => 'Reference appears :count times',
+    'date_paid' => 'Payment date per source',
+    'date_journal' => 'Journal date',
+    'currency_unknown' => 'Currency unverified',
+    'transfer' => 'Cash or bank transfer',
+    'disbursement' => 'Payment or expense',
+    'empty' => 'No matching transactions.',
+    'result_count' => ':count rows found',
+    'matches' => [
+        'journal_credit' => 'Journal number, date, account, and figure match',
+        'journal_date' => 'Journal number and date match',
+        'candidate_credit' => 'Candidate reference with matching account and figure',
+        'candidate' => 'Candidate reference',
+        'pending' => 'No match found',
+    ],
+];

@@ -5,6 +5,9 @@
         && \App\Modules\PaymentPlan\Native\Accounting::enabled();
     $exportFilters = request()->only(['search', 'start_date', 'end_date', 'id_divisi', 'kategori_payment', 'status_payment']);
 @endphp
+@if(\App\Modules\PaymentPlan\Native\HistoryArchive::availableFor($erpActor))
+    <a class="btn btn-outline-secondary" href="{{ route('payment.archive') }}">{{ __('payment_archive.title') }}</a>
+@endif
 <div class="btn-group">
     <button type="button" class="btn btn-success dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">
         <i class="fa-solid fa-file-export me-1"></i> Export

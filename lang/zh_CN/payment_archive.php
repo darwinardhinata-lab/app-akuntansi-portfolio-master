@@ -1,0 +1,32 @@
+<?php
+
+return [
+    'title' => '历史交易档案',
+    'source' => 'MGI 财务 · :count 条历史记录 · 只读',
+    'search' => '搜索交易',
+    'search_hint' => '参考编号、科目代码或金额',
+    'from' => '开始日期',
+    'to' => '结束日期',
+    'find' => '搜索',
+    'reset' => '清除',
+    'reference' => '来源参考编号',
+    'date' => '来源日期',
+    'amount' => '来源金额',
+    'type' => '交易类型',
+    'match' => 'ERP 备份匹配结果',
+    'repeated' => '参考编号出现 :count 次',
+    'date_paid' => '来源所列付款日期',
+    'date_journal' => '凭证日期',
+    'currency_unknown' => '币种尚未核实',
+    'transfer' => '现金或银行转账',
+    'disbursement' => '付款或支出',
+    'empty' => '未找到匹配的交易。',
+    'result_count' => '找到 :count 条记录',
+    'matches' => [
+        'journal_credit' => '凭证号、日期、科目和数值匹配',
+        'journal_date' => '凭证号和日期匹配',
+        'candidate_credit' => '候选参考编号的科目和数值匹配',
+        'candidate' => '候选参考编号',
+        'pending' => '未找到匹配记录',
+    ],
+];

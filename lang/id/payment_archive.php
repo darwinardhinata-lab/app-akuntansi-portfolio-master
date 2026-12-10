@@ -1,0 +1,32 @@
+<?php
+
+return [
+    'title' => 'Arsip Transaksi Lama',
+    'source' => 'MGI Finance · :count baris historis · Baca-saja',
+    'search' => 'Cari transaksi',
+    'search_hint' => 'Nomor referensi, kode COA, atau nominal',
+    'from' => 'Dari tanggal',
+    'to' => 'Sampai tanggal',
+    'find' => 'Cari',
+    'reset' => 'Reset',
+    'reference' => 'Referensi sumber',
+    'date' => 'Tanggal sumber',
+    'amount' => 'Nominal sumber',
+    'type' => 'Jenis transaksi',
+    'match' => 'Kecocokan dengan backup ERP',
+    'repeated' => 'Referensi muncul :count kali',
+    'date_paid' => 'Tanggal bayar menurut sumber',
+    'date_journal' => 'Tanggal jurnal',
+    'currency_unknown' => 'Mata uang belum terverifikasi',
+    'transfer' => 'Transfer kas/bank',
+    'disbursement' => 'Pembayaran atau pengeluaran',
+    'empty' => 'Tidak ada transaksi yang cocok.',
+    'result_count' => ':count baris ditemukan',
+    'matches' => [
+        'journal_credit' => 'Nomor jurnal, tanggal, COA, dan angka cocok',
+        'journal_date' => 'Nomor jurnal dan tanggal cocok',
+        'candidate_credit' => 'Kandidat referensi, COA dan angka cocok',
+        'candidate' => 'Kandidat referensi',
+        'pending' => 'Padanan belum ditemukan',
+    ],
+];
