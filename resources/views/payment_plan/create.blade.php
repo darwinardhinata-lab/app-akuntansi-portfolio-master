@@ -9,10 +9,17 @@
 @section('content')
 <link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" />
+<style>
+    [data-payment-file-picker] input:focus-visible + label { outline: 2px solid currentColor; outline-offset: 2px; z-index: 2; }
+    .payment-date-hint { inset-inline-start: .75rem; top: 50%; transform: translateY(-50%); pointer-events: none; }
+    .payment-date:not([data-empty]) .payment-date-hint, .payment-date:focus-within .payment-date-hint { display: none; }
+    .payment-date[data-empty]:not(:focus-within) input::-webkit-datetime-edit { opacity: 0; }
+    @supports not selector(input::-webkit-datetime-edit) { .payment-date-hint { display: none; } }
+</style>
 <div class="container-fluid px-0">
     <div class="card shadow-sm border-primary">
         <div class="card-header bg-primary text-white">
-            <h5 class="m-0 fw-bold"><i class="fas fa-file-invoice-dollar me-2"></i> {{ request()->routeIs('payment.erp.employee') ? 'Form Karyawan' : __('erp.payment_plan_form_title') }}</h5>
+            <h5 class="m-0 fw-bold"><i class="fas fa-file-invoice-dollar me-2"></i> {{ request()->routeIs('payment.erp.employee') ? __('payment_plan_form.employee_title') : __('erp.payment_plan_form_title') }}</h5>
         </div>
         <div class="card-body">
             <form action="{{ route('payment.store') }}" method="POST" enctype="multipart/form-data" id="form-payment">
@@ -56,19 +63,25 @@
 
                     <div class="col-md-6 mb-3">
                         <label class="form-label fw-bold text-dark">{{ __('erp.tx_date_required') }}</label>
-                        <input type="date" name="tgl_transaksi" id="tgl_transaksi" class="form-control" placeholder="{{ __('erp.select_transaction_date') }}">
+                        <div class="payment-date position-relative" data-empty>
+                            <input type="date" name="tgl_transaksi" id="tgl_transaksi" class="form-control">
+                            <span class="payment-date-hint position-absolute text-muted small" aria-hidden="true">{{ __('payment_plan_form.date_format') }}</span>
+                        </div>
                         <small class="text-muted">{{ __('erp.tx_date_journal_required_hint') }}</small>
                     </div>
 
                     <div class="col-md-6 mb-3">
                         <label class="form-label fw-bold text-dark">{{ __('erp.due_date') }}</label>
-                        <input type="date" name="jatuh_tempo" class="form-control">
+                        <div class="payment-date position-relative" data-empty>
+                            <input type="date" name="jatuh_tempo" class="form-control">
+                            <span class="payment-date-hint position-absolute text-muted small" aria-hidden="true">{{ __('payment_plan_form.date_format') }}</span>
+                        </div>
                     </div>
 
                     <div class="col-md-6 mb-3">
                         <label class="form-label fw-bold text-dark">{{ __('erp.vendor_supplier_required') }}</label>
                         <select name="vendor_toko" id="vendor_toko" class="form-select" required>
-                            <option value="">{{ __('erp.select_vendor_ph') }}</option>
+                            <option value="">{{ __('payment_plan_form.vendor_prompt') }}</option>
                         </select>
                         <input type="hidden" name="ref_bill_number" id="ref_bill_number">
                         <input type="hidden" name="ref_po_number" id="ref_po_number">
@@ -153,7 +166,7 @@
                             <div class="d-flex justify-content-between align-items-center mb-3">
                                 <h6 class="fw-bold text-primary m-0"><i class="fa-solid fa-cart-shopping me-1"></i> {{ __('erp.payment_item_detail') }}</h6>
                                 <button type="button" class="btn btn-primary btn-sm fw-bold" onclick="tambahItem()">
-                                    <i class="fa-solid fa-plus me-1"></i> {{ __('erp.add_item_btn') }}
+                                    {{ __('erp.add_item_btn') }}
                                 </button>
                             </div>
 
@@ -194,7 +207,7 @@
                 <hr class="mb-4">
 
                 <button type="submit" class="btn btn-success px-4 py-2 fw-bold">
-                    <i class="fas fa-save me-2"></i> Simpan Pengajuan
+                    <i class="fas fa-save me-2"></i> {{ __('payment_plan_form.save_request') }}
                 </button>
                 <a href="{{ route('payment.index') }}" class="btn btn-secondary px-4 py-2 fw-bold ms-2">{{ __('erp.cancel') }}</a>
             </form>
@@ -207,7 +220,7 @@
         <td><input type="text" name="items[__IDX__][nama_item]" class="form-control form-control-sm" placeholder="{{ __('erp.item_service_name') }}"></td>
         <td><input type="text" name="items[__IDX__][keterangan]" class="form-control form-control-sm item-keterangan" placeholder="{{ __('erp.item_description_ph') }}" required></td>
         <td><input type="number" step="0.01" min="0.01" name="items[__IDX__][qty]" class="form-control form-control-sm text-center item-qty" value="1"></td>
-        <td><input type="text" name="items[__IDX__][satuan]" class="form-control form-control-sm text-center item-satuan" value="Pcs"></td>
+        <td><input type="text" name="items[__IDX__][satuan]" class="form-control form-control-sm text-center item-satuan" placeholder="{{ __('payment_plan_form.default_unit') }}"></td>
         <td>
             <input type="text" class="form-control form-control-sm text-end item-harga-mask" placeholder="0">
             <input type="hidden" name="items[__IDX__][harga_satuan]" class="item-harga-asli">
@@ -216,9 +229,9 @@
             <input type="text" class="form-control form-control-sm text-end fw-bold text-primary item-nominal-mask" placeholder="0">
             <input type="hidden" name="items[__IDX__][nominal]" class="item-nominal-asli" required>
         </td>
-        <td><input type="file" name="items[__IDX__][bukti_file]" class="form-control form-control-sm" accept=".jpg,.jpeg,.png,.pdf"></td>
+        <td><x-payment-file-picker id="payment-item-proof-__IDX__" name="items[__IDX__][bukti_file]" compact /></td>
         <td class="text-center">
-            <button type="button" class="btn btn-outline-danger btn-sm" onclick="hapusItem(this)"><i class="fa-solid fa-trash"></i></button>
+            <button type="button" class="btn btn-outline-danger btn-sm" onclick="hapusItem(this)" aria-label="{{ __('payment_plan_form.remove_item') }}"><i class="fa-solid fa-trash"></i></button>
         </td>
     </tr>
 </template>
@@ -226,6 +239,22 @@
 <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
 <script>
+    const paymentForm = document.getElementById('form-payment');
+    document.querySelectorAll('.payment-date input').forEach(input => {
+        const sync = () => input.parentElement.toggleAttribute('data-empty', !input.value);
+        input.addEventListener('input', sync);
+        input.addEventListener('change', sync);
+        window.addEventListener('pageshow', sync);
+        sync();
+    });
+
+    paymentForm.addEventListener('change', event => {
+        const input = event.target;
+        if (!input.matches('#baris-item input[type="file"]')) return;
+        const status = input.closest('[data-payment-file-picker]').querySelector('[data-file-status]');
+        status.textContent = input.files[0]?.name || @js(__('payment_plan_form.no_file'));
+    });
+
     function formatRupiah(angka) {
         if (!angka) return '';
         let number_string = angka.toString(), sisa = number_string.length % 3,
@@ -307,7 +336,7 @@
     function hapusItem(btn) {
         const tbody = document.getElementById('baris-item');
         if (tbody.querySelectorAll('.baris-item-row').length <= 1) {
-            alert('Minimal harus ada 1 item.');
+            alert(@js(__('payment_plan_form.minimum_item')));
             return;
         }
         btn.closest('tr').remove();
@@ -315,17 +344,17 @@
     }
 
     // form guard: pastikan minimal 1 item & total > 0 sebelum submit
-    document.getElementById('form-payment').addEventListener('submit', function(e) {
+    paymentForm.addEventListener('submit', function(e) {
         hitungTotalSemuaItem();
         const rows = document.querySelectorAll('#baris-item .baris-item-row');
         if (rows.length === 0) {
             e.preventDefault();
-            alert(__('erp.alert_add_payment_item'));
+            alert(@js(__('erp.alert_add_payment_item')));
             return;
         }
         if (parseFloat(nominalAsliTotal.value || 0) <= 0) {
             e.preventDefault();
-            alert('Total nominal harus lebih dari 0. Cek Harga Satuan / Nominal tiap item.');
+            alert(@js(__('payment_plan_form.positive_total')));
         }
     });
 
@@ -347,12 +376,20 @@
         const vendorSelect = document.getElementById('vendor_toko');
 
         let currentVendor = '';
+        const selectLanguage = {
+            noResults: () => @js(__('payment_plan_form.no_results')),
+            searching: () => @js(__('payment_plan_form.searching')),
+            errorLoading: () => @js(__('payment_plan_form.loading_error')),
+            removeAllItems: () => @js(__('payment_plan_form.clear_selection')),
+            removeItem: () => @js(__('payment_plan_form.clear_selection')),
+        };
 
         // Step 1: Vendor dropdown with AJAX search & Custom text entry support
         $(vendorSelect).select2({
             theme: 'bootstrap-5',
             width: '100%',
-            placeholder: '-- Cari / Pilih / Ketik Vendor --',
+            placeholder: @js(__('payment_plan_form.vendor_prompt')),
+            language: selectLanguage,
             allowClear: true,
             tags: true,
             minimumInputLength: 0,
@@ -409,7 +446,8 @@
             $(selectedBill).select2({
                 theme: 'bootstrap-5',
                 width: '100%',
-                placeholder: '-- Pilih Bill --',
+                placeholder: @js(__('erp.select_bill_ph')),
+                language: selectLanguage,
                 allowClear: true,
                 minimumInputLength: 0,
                 ajax: {
@@ -434,9 +472,10 @@
                 let data = e.params.data;
                 refBillInput.value = data.id;
                 setNominalDariReferensi(data.grand_total);
-                keteranganInput.value = 'Pembayaran Hutang untuk Bill: ' + data.id;
+                const description = @js(__('payment_plan_form.bill_note')).replace(':number', () => data.id);
+                keteranganInput.value = description;
                 const firstRowKet = document.querySelector('#baris-item .item-keterangan');
-                if (firstRowKet) firstRowKet.value = 'Pembayaran Hutang untuk Bill: ' + data.id;
+                if (firstRowKet) firstRowKet.value = description;
             });
         }
 
@@ -447,7 +486,8 @@
             $(selectedPO).select2({
                 theme: 'bootstrap-5',
                 width: '100%',
-                placeholder: '-- Pilih PO --',
+                placeholder: @js(__('erp.select_po_placeholder')),
+                language: selectLanguage,
                 allowClear: true,
                 minimumInputLength: 0,
                 ajax: {
@@ -472,9 +512,10 @@
                 let data = e.params.data;
                 refPOInput.value = data.id;
                 setNominalDariReferensi(data.grand_total);
-                keteranganInput.value = 'Uang Muka Pembelian untuk PO: ' + data.id;
+                const description = @js(__('payment_plan_form.po_note')).replace(':number', () => data.id);
+                keteranganInput.value = description;
                 const firstRowKet = document.querySelector('#baris-item .item-keterangan');
-                if (firstRowKet) firstRowKet.value = 'Uang Muka Pembelian untuk PO: ' + data.id;
+                if (firstRowKet) firstRowKet.value = description;
                 poDetailArea.style.display = 'block';
             });
         }

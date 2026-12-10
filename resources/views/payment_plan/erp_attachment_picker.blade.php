@@ -5,10 +5,9 @@
     $postLimit = ini_parse_quantity(ini_get('post_max_size'));
 @endphp
 <section class="border rounded p-3 mb-3" aria-labelledby="request-attachments-title">
-    <h6 id="request-attachments-title">Lampiran Pengajuan</h6>
-    <p class="text-muted small mb-2">Bukti transaksi, invoice, atau nota. PDF, JPG, atau PNG. Maksimal 10 file, masing-masing {{ round($fileLimit / 1048576, 1) }} MB.</p>
-    <label for="request-attachment-picker" class="form-label">Pilih File</label>
-    <input id="request-attachment-picker" type="file" class="form-control" accept=".pdf,.jpg,.jpeg,.png" multiple>
+    <h6 id="request-attachments-title"> {{ __('payment_plan_form.attachments') }}</h6>
+    <p class="text-muted small mb-2">{{ __('payment_plan_form.attachment_help', ['limit' => round($fileLimit / 1048576, 1)]) }}</p>
+    <x-payment-file-picker id="request-attachment-picker" multiple />
     <input id="request-attachment-files" type="file" name="request_attachments[]" multiple hidden>
     <p id="request-attachment-error" class="text-danger small mt-2" role="alert">
         {{ $errors->first('request_attachments') ?: $errors->first('request_attachments.*') }}
@@ -19,6 +18,7 @@
     (() => {
         const picker = document.getElementById('request-attachment-picker');
         const input = document.getElementById('request-attachment-files');
+        const status = document.getElementById('request-attachment-picker-status');
         const list = document.getElementById('request-attachment-list');
         const error = document.getElementById('request-attachment-error');
         const entries = [];
@@ -29,11 +29,11 @@
         function valid(file, replacing = 0) {
             if (file.size > fileLimit ||
                 !['application/pdf', 'image/jpeg', 'image/png'].includes(file.type)) {
-                error.textContent = 'Pilih PDF, JPG, atau PNG dalam batas ukuran file.';
+                error.textContent = @js(__('payment_plan_form.invalid_file'));
                 return false;
             }
             if (totalBytes() - replacing + file.size > batchLimit) {
-                error.textContent = 'Total lampiran melebihi batas unggahan. Simpan pengajuan lalu tambahkan file melalui menu Lampiran.';
+                error.textContent = @js(__('payment_plan_form.batch_limit'));
                 return false;
             }
             return true;
@@ -43,6 +43,9 @@
             const transfer = new DataTransfer();
             entries.forEach(({ file }) => transfer.items.add(file));
             input.files = transfer.files;
+            status.textContent = entries.length
+                ? @js(__('payment_plan_form.file_count')).replace(':count', entries.length)
+                : @js(__('payment_plan_form.no_file'));
             list.replaceChildren();
             entries.forEach(({ file, url }, index) => {
                 const row = document.createElement('li');
@@ -54,11 +57,11 @@
                 preview.target = '_blank';
                 preview.rel = 'noopener';
                 preview.className = 'btn btn-outline-primary btn-sm';
-                preview.textContent = 'Pratinjau';
+                preview.textContent = @js(__('payment_plan_form.preview'));
                 const replace = document.createElement('button');
                 replace.type = 'button';
                 replace.className = 'btn btn-outline-secondary btn-sm';
-                replace.textContent = 'Ganti';
+                replace.textContent = @js(__('payment_plan_form.replace'));
                 replace.addEventListener('click', () => {
                     const chooser = document.createElement('input');
                     chooser.type = 'file';
@@ -76,7 +79,7 @@
                 const remove = document.createElement('button');
                 remove.type = 'button';
                 remove.className = 'btn btn-outline-danger btn-sm';
-                remove.textContent = 'Hapus';
+                remove.textContent = @js(__('payment_plan_form.remove'));
                 remove.addEventListener('click', () => {
                     URL.revokeObjectURL(url);
                     entries.splice(index, 1);
@@ -92,7 +95,7 @@
             error.textContent = '';
             for (const file of picker.files) {
                 if (entries.length >= 10) {
-                    error.textContent = 'Maksimal 10 lampiran per pengajuan.';
+                    error.textContent = @js(__('payment_plan_form.file_limit'));
                     break;
                 }
                 if (valid(file)) entries.push({ file, url: URL.createObjectURL(file) });
