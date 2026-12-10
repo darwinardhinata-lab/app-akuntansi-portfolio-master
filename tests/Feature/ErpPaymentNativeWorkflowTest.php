@@ -119,6 +119,27 @@ class ErpPaymentNativeWorkflowTest extends TestCase
             ->assertSee('Cetak Form Pengajuan')->assertSee($requestForm)
             ->assertDontSee('Cetak Settlement')->assertDontSee('Siapkan Batch Pembayaran');
         config([
+            'payment_plan_erp.translation.display_enabled' => true,
+            'payment_plan_erp.translation.office_url' => 'http://finance-test.tail1234.ts.net:8443',
+            'payment_plan_erp.translation.office_api_key' => 'fixture-key',
+            'payment_plan_erp.translation.chinese_target' => 'zh-Hans',
+        ]);
+        \Illuminate\Support\Facades\Http::fake(static fn (\Illuminate\Http\Client\Request $request) =>
+            $request['source'] === 'auto' ? \Illuminate\Support\Facades\Http::response(['translatedText' => match ($request['q']) {
+                'Contoh tagihan ERP' => '账单样本',
+                'Jasa tes' => '测试服务',
+            }]) : null
+        );
+        $this->withSession(['locale' => 'zh_CN'])->get(route('payment.index'))
+            ->assertOk()->assertSee('账单样本')->assertSee('测试服务');
+        $this->assertSame('Contoh tagihan ERP', $payment->fresh()->keterangan);
+        $this->assertSame('Jasa tes', $detail->fresh()->keterangan);
+        $this->withSession(['locale' => 'id']);
+        config([
+            'payment_plan_erp.translation.display_enabled' => false,
+            'payment_plan_erp.translation.office_url' => '',
+            'payment_plan_erp.translation.office_api_key' => '',
+            'payment_plan_erp.translation.chinese_target' => 'zh',
             'payment_plan_erp.translation.enabled' => true,
             'payment_plan_erp.translation.url' => 'http://mgi-libretranslate.railway.internal:5000',
         ]);

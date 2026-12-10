@@ -79,8 +79,9 @@ class JournalController extends Controller
             ]);
 
         JournalDocumentLinkResolver::attach($journals->getCollection());
+        $descriptions = app(\App\Services\PaymentPrintTranslations::class)->forDisplay($journals->pluck('notes'));
 
-        return view('journal.index', compact('journals', 'perPage', 'search', 'startDate', 'endDate', 'accounts', 'accountCodes'));
+        return view('journal.index', compact('journals', 'perPage', 'search', 'startDate', 'endDate', 'accounts', 'accountCodes', 'descriptions'));
     }
 
     public function create()
@@ -569,7 +570,8 @@ class JournalController extends Controller
         }
         $header = JournalHeader::find($journalId);
         JournalDocumentLinkResolver::attach(collect([$header]));
-        $html = view('journal.partials.ajax_detail', compact('journals', 'header'))->render();
+        $descriptions = app(\App\Services\PaymentPrintTranslations::class)->forDisplay([$header?->notes]);
+        $html = view('journal.partials.ajax_detail', compact('journals', 'header', 'descriptions'))->render();
 
         return response()->json([
             'status' => 'success',

@@ -4,6 +4,7 @@ return [
     'enabled' => env('PAYMENT_PLAN_ERP_WORKFLOW_ENABLED', false),
     'translation' => [
         'enabled' => env('PAYMENT_PLAN_ERP_TRANSLATION_ENABLED', env('LIBRETRANSLATE_ENABLED', false)),
+        'display_enabled' => env('ERP_TRANSACTION_TRANSLATION_ENABLED', false),
         'url' => env('PAYMENT_PLAN_ERP_TRANSLATION_URL', ''),
         'office_url' => env('PAYMENT_PLAN_ERP_TRANSLATION_OFFICE_URL', ''),
         'office_api_key' => env('MGI_OFFICE_TRANSLATION_API_KEY', ''),

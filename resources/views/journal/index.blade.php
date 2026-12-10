@@ -215,7 +215,7 @@
                                                 <small class="d-block text-muted font-monospace mt-1">Trx: {{ $header->source_doc_no }}</small>
                                             @endif
                                         </td>
-                                                <td class="align-middle fw-medium" title="{{ $header->description }}">@linkify($header->display_notes)</td>
+                                                <td class="align-middle fw-medium" title="{{ $header->description }}">@linkify($descriptions[$header->notes] ?? $header->display_notes)</td>
                                                 <td colspan="3" class="text-center text-danger fw-bold align-middle">
                                                     <i class="fa-solid fa-triangle-exclamation"></i> Rincian Kosong / Relasi Terputus
                                                 </td>
@@ -254,7 +254,7 @@
                                                         </small>
                                                     @endif
                                                 </td>
-                                                <td rowspan="{{ $detailsCount + 1 }}" class="align-top pt-3 fw-bold text-dark" style="background-color: #f8fafc;" title="{{ $header->description }}">@linkify($header->display_notes)</td>
+                                                <td rowspan="{{ $detailsCount + 1 }}" class="align-top pt-3 fw-bold text-dark" style="background-color: #f8fafc;" title="{{ $header->description }}">@linkify($descriptions[$header->notes] ?? $header->display_notes)</td>
                                             @endif
                                             <td>
                                                 <div class="{{ $det->position == 'KREDIT' ? 'ms-4' : '' }}">

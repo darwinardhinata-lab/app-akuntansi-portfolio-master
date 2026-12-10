@@ -155,7 +155,7 @@
                             </div>
                             <div class="col-6">
                                 <span class="text-muted d-block fw-bold" style="font-size: 0.75rem;">{{ __('erp.general_notes_caps') }}</span>
-                                <span class="fw-medium text-dark">{{ $headerObj->display_notes ?? '-' }}</span>
+                                <span class="fw-medium text-dark">{{ $descriptions[$headerObj->notes] ?? $headerObj->display_notes ?? '-' }}</span>
                             </div>
                         </div>
 

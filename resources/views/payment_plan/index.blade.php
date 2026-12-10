@@ -281,7 +281,7 @@
                                 <td class="text-center py-2">{{ $item->divisi->nama_divisi ?? '-' }}</td>
                                 <td class="py-2 fw-bold text-dark">{{ $item->vendor_toko }}</td>
                                 <td class="py-2">{{ $item->nama_toko_link ?? '-' }}</td>
-                                <td class="py-2 text-wrap" style="white-space: normal;">@linkify($item->keterangan)</td>
+                                <td class="py-2 text-wrap" style="white-space: normal;" title="{{ $item->keterangan }}">@linkify($descriptions[$item->keterangan] ?? $item->keterangan)</td>
                                 <td class="py-2">{{ $item->rekening_va ?? '-' }}</td>
                                 <td class="py-2 text-center">
                                     @if($erpWorkflow ?? null)
@@ -372,7 +372,7 @@
                                                     @foreach($details as $d)
                                                     <tr>
                                                         <td class="fw-bold">{{ $d->nama_item ?? '-' }}</td>
-                                                        <td class="text-wrap" style="white-space: normal;">{{ $d->keterangan }}</td>
+                                                        <td class="text-wrap" style="white-space: normal;" title="{{ $d->keterangan }}">{{ $descriptions[$d->keterangan] ?? $d->keterangan }}</td>
                                                         <td class="text-center">{{ rtrim(rtrim(number_format($d->qty ?? 1, 2, ',', '.'), '0'), ',') }}</td>
                                                         <td class="text-center">{{ $d->satuan ?? 'Pcs' }}</td>
                                                         <td class="text-end">{{ $d->harga_satuan !== null ? number_format($d->harga_satuan, 0, ',', '.') : '-' }}</td>

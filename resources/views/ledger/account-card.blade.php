@@ -76,7 +76,7 @@
                                     <small class="d-block text-muted font-monospace mt-1">Trx: {{ $tx->source_doc_no }}</small>
                                 @endif
                             </td>
-                            <td class="fw-medium text-dark" title="{{ $tx->notes }}">{{ $tx->header?->display_notes ?? $tx->notes }}</td>
+                            <td class="fw-medium text-dark" title="{{ $tx->notes }}">{{ $descriptions[$tx->notes] ?? $tx->header?->display_notes ?? $tx->notes }}</td>
                             
                             <td class="text-end text-nowrap nominal-number {{ $deb > 0 ? 'text-success fw-bold' : 'text-muted' }}">
                                 {{ $deb > 0 ? number_format($deb, 2, ',', '.') : '-' }}

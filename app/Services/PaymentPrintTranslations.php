@@ -19,6 +19,77 @@ final class PaymentPrintTranslations
 
     public function __construct(private readonly LibreTranslateService $libreTranslate) {}
 
+    /**
+     * Translate descriptions whose source language was not stored. Return only
+     * successful translations so the caller can keep its existing fallback.
+     */
+    public function forDisplay(iterable $originals, int $companyId = 0): array
+    {
+        $locale = app()->getLocale();
+        if (!config('payment_plan_erp.translation.display_enabled') || !isset(self::LANGUAGES[$locale])) {
+            return [];
+        }
+
+        $target = $locale === 'zh_CN'
+            ? (string) config('payment_plan_erp.translation.chinese_target', 'zh')
+            : self::LANGUAGES[$locale];
+        $keys = [];
+        foreach ($originals as $original) {
+            // Keep embedded links usable and never send them to the translator.
+            if (!is_string($original) || !preg_match('/\p{L}/u', $original) || mb_strlen($original) > 5000
+                || preg_match('~(?:https?://|www\.)~i', $original)) {
+                continue;
+            }
+            $keys[$original] = 'erp-display-lang:'.hash('sha256', json_encode([
+                $companyId, $target, config('payment_plan_erp.translation.office_url'),
+                config('payment_plan_erp.translation.url'), config('libretranslate.version'), $original,
+            ], JSON_THROW_ON_ERROR));
+        }
+        if ($keys === []) {
+            return [];
+        }
+
+        $translations = [];
+        $cached = Cache::many(array_values($keys));
+        $pending = [];
+        foreach ($keys as $original => $key) {
+            if (is_string($cached[$key] ?? null)) {
+                $translations[$original] = $cached[$key];
+            } elseif (count($pending) < 50) {
+                $pending[] = (string) $original;
+            }
+        }
+        if ($pending === []) {
+            return $translations;
+        }
+
+        try {
+            [$url, $options, $timeout, $credentials] = $this->connection();
+            $results = Http::pool(function (Pool $pool) use ($pending, $target, $url, $options, $timeout, $credentials) {
+                foreach ($pending as $index => $original) {
+                    // LibreTranslate detects one source language per request, even for a batch.
+                    $pool->as((string) $index)->withOptions($options)
+                        ->connectTimeout(2)->timeout($timeout)->withoutRedirecting()->post($url.'/translate', [
+                            'q' => $original, 'source' => 'auto', 'target' => $target, 'format' => 'text',
+                        ] + $credentials);
+                }
+            }, concurrency: count($pending));
+        } catch (ConnectionException | RuntimeException) {
+            return $translations;
+        }
+
+        foreach ($pending as $index => $original) {
+            $response = $results[$index] ?? null;
+            $value = $response instanceof Response && $response->successful() ? $response->json('translatedText') : null;
+            if (is_string($value) && trim($value) !== '') {
+                $translations[$original] = trim($value);
+                Cache::put($keys[$original], $translations[$original], now()->addDays(7));
+            }
+        }
+
+        return $translations;
+    }
+
     public function forPrint(array $payment, int $companyId, string $source = 'id'): array
     {
         $source = array_key_exists($source, self::LANGUAGES) ? $source : 'id';

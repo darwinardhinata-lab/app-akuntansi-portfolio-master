@@ -196,11 +196,17 @@ class PaymentPlanController extends Controller
             ->when($managerScope, fn ($query) => $query->whereKey($erpActor['divisions']))
             ->orderBy('nama_divisi', 'asc')->get();
         $payment_categories = PaymentCategory::active()->orderBy('name', 'asc')->get();
+        $descriptions = app(\App\Services\PaymentPrintTranslations::class)->forDisplay(
+            $payment_plans->pluck('keterangan')->concat(
+                $payment_plans->getCollection()->flatMap(fn (PaymentPlan $payment) => $payment->details->pluck('keterangan'))
+            ),
+            (int) ($erpActor['company'] ?? 0)
+        );
 
         return view('payment_plan.index', compact(
             'payment_plans', 'search', 'start_date', 'end_date',
             'filter_divisi', 'filter_status', 'filter_kategori',
-            'master_divisi', 'payment_categories', 'stats', 'erpActor', 'erpStages', 'erpWorkflow', 'erpHistory'
+            'master_divisi', 'payment_categories', 'stats', 'erpActor', 'erpStages', 'erpWorkflow', 'erpHistory', 'descriptions'
         ));
     }
 

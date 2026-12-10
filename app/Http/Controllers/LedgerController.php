@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\Account;
 use App\Models\JournalDetail;
+use App\Services\PaymentPrintTranslations;
 use App\Support\JournalDocumentLinkResolver;
 use Illuminate\Support\Facades\DB;
 
@@ -41,7 +42,11 @@ class LedgerController extends Controller
             $sections[] = $this->accountData($request, $accounts, $code, $accountCodes);
         }
 
-        return view('ledger.index', array_merge($sections[0], compact('sections', 'accountCodes')));
+        $descriptions = app(PaymentPrintTranslations::class)->forDisplay(
+            collect($sections)->flatMap(fn ($section) => $section['transactions']->getCollection()->pluck('notes'))
+        );
+
+        return view('ledger.index', array_merge($sections[0], compact('sections', 'accountCodes', 'descriptions')));
     }
         
     private function accountData(Request $request, $accounts, string $accCode, array $accountCodes): array
