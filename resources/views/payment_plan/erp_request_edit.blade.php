@@ -54,6 +54,7 @@
                 <textarea class="form-control" id="erp-edit-notes" name="keterangan" maxlength="5000" rows="2">{{ old('keterangan', $payment->keterangan) }}</textarea>
             </div>
         </div>
+        @include('payment_plan.erp_initial_approval')
         <div class="table-responsive">
             <table class="table table-sm align-middle">
                 <thead><tr>

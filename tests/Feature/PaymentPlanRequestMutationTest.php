@@ -33,6 +33,7 @@ class PaymentPlanRequestMutationTest extends TestCase
 
         $revision = RequestMutationController::revision($payment, $this->stage($id));
         $input['revision'] = $revision;
+        $input['request_initial_approval'] = '1';
         $input['vendor_toko'] = 'Vendor updated';
         $input['items'] = [
             ['id' => $item->id_detail, 'keterangan' => 'Edited item', 'qty' => '2', 'harga_satuan' => '150.05'],
@@ -45,6 +46,9 @@ class PaymentPlanRequestMutationTest extends TestCase
         $this->assertSame('VENDOR UPDATED', $saved->vendor_toko);
         $this->assertEquals(310.10, $saved->nominal);
         $this->assertCount(2, $saved->details);
+        $this->assertDatabaseHas('erp_payment_workflows', [
+            'payment_id' => $id, 'request_status' => 'submitted', 'request_approval_required' => true,
+        ]);
         Storage::disk('local')->assertExists($item->bukti_file);
         $this->assertSame(app(Workflow::class)->fingerprint($saved), $this->stage($id)->request_fingerprint);
         $this->putJson($update, $input)->assertConflict();

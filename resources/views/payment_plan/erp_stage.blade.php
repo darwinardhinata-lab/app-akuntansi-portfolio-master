@@ -12,7 +12,7 @@
 @endphp
 <span class="badge bg-light text-dark border">{{ $label }}</span>
 @if($stage && ! $stage->request_approval_required)
-    <div class="small text-muted">Pengecualian approval awal</div>
+    <div class="small text-muted">{{ __('payment_initial_approval.skipped') }}</div>
 @endif
 @if($stage?->decision_note)
     <div class="small text-wrap">{{ $stage->decision_note }}</div>

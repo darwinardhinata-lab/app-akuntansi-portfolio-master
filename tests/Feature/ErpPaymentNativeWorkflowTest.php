@@ -82,7 +82,6 @@ class ErpPaymentNativeWorkflowTest extends TestCase
         $gm = $actor([Workflow::GM]);
         $routine = PaymentCategory::create(['name' => 'TAGIHAN RUTIN UJI', 'slug' => 'routine-test', 'is_active' => true]);
         $ordinary = PaymentCategory::create(['name' => 'TAGIHAN NONRUTIN UJI', 'slug' => 'regular-test', 'is_active' => true]);
-        config(['payment_plan_erp.request_approval_exempt_categories' => [$routine->id]]);
         DB::table('accounts')->insert([
             'account_code' => '111103', 'account_name' => 'Mandiri IDR 3', 'coa_type' => 'Cash & Bank',
             'normal_balance' => 'DEBET', 'report_pos' => 'NERACA',
@@ -99,7 +98,7 @@ class ErpPaymentNativeWorkflowTest extends TestCase
         ]);
         $input = [
             'id_divisi' => $division->id_divisi, 'tgl_pengajuan' => '2026-12-08', 'jenis_transaksi' => 'PENDING',
-            'kategori_payment' => $ordinary->name, 'vendor_toko' => 'Vendor Example', 'penerima_pj' => 'Recipient Example',
+            'kategori_payment' => $ordinary->name, 'request_initial_approval' => '1', 'vendor_toko' => 'Vendor Example', 'penerima_pj' => 'Recipient Example',
             'rekening_va' => 'ACCOUNT-EXAMPLE', 'keterangan' => 'Contoh tagihan ERP',
             'items' => [['keterangan' => 'Jasa tes', 'qty' => 1, 'harga_satuan' => '100.25',
                 'bukti_file' => UploadedFile::fake()->createWithContent('invoice.pdf', "%PDF-1.4\n%%EOF")]],
@@ -174,7 +173,7 @@ class ErpPaymentNativeWorkflowTest extends TestCase
         $this->actingAs($finance)->postJson($decision, ['decision' => 'approve'])->assertForbidden();
         $this->postJson(route('payment.erp.batch.store'), $batchInput)->assertUnprocessable();
         $this->actingAs($director)->post($decision, ['decision' => 'approve'])->assertRedirect(route('payment.index'));
-        $this->actingAs($manager)->post(route('payment.store'), array_replace($input, ['kategori_payment' => $routine->name]))
+        $this->actingAs($manager)->post(route('payment.store'), array_replace($input, ['kategori_payment' => $routine->name, 'request_initial_approval' => '0']))
             ->assertRedirect(route('payment.index'));
         $second = PaymentPlan::whereKeyNot($payment->id_payment)->sole();
         $this->assertDatabaseHas('erp_payment_workflows', ['payment_id' => $second->id_payment,
@@ -250,8 +249,11 @@ class ErpPaymentNativeWorkflowTest extends TestCase
         $this->actingAs($actors[Workflow::MANAGER])->post(route('payment.store'), $request)
             ->assertRedirect(route('payment.index'))->assertSessionHasNoErrors();
         $payment = PaymentPlan::query()->sole();
-        $this->actingAs($actors[Workflow::DIRECTOR])->post(route('payment.erp.decision', $payment->id_payment), ['decision' => 'approve'])
-            ->assertRedirect();
+        $this->assertDatabaseHas('erp_payment_workflows', [
+            'payment_id' => $payment->id_payment, 'request_status' => 'ready', 'request_approval_required' => false,
+        ]);
+        $this->actingAs($actors[Workflow::DIRECTOR])->postJson(route('payment.erp.decision', $payment->id_payment), ['decision' => 'approve'])
+            ->assertConflict();
         $batchInput = ['payments' => [$payment->id_payment], 'funding_account' => '111103', 'business_date' => '2026-12-09'];
         $this->actingAs($finance)->postJson(route('payment.erp.batch.store'), $batchInput)->assertUnprocessable();
         $batchInput['expense_coa'] = [$payment->id_payment => '620001'];
@@ -345,6 +347,7 @@ class ErpPaymentNativeWorkflowTest extends TestCase
         $this->post(route('payment.erp.import'), ['file_csv' => $file()])->assertRedirect(route('payment.index'));
         $this->assertDatabaseCount('erp_payment_workflows', 1);
         $this->assertDatabaseHas('transaksi_payment_plan', ['status_payment' => 'PENGAJUAN', 'nominal' => '120.25']);
+        $this->assertDatabaseHas('erp_payment_workflows', ['request_status' => 'ready', 'request_approval_required' => false]);
         $mixed = $contents.$other->id_divisi.';2026-12-09;'.$category->name.";VENDOR LAIN;Pemohon;1;1.00;Di luar divisi\n";
         $this->post(route('payment.erp.import'), ['file_csv' => $file($mixed)])->assertForbidden();
         $this->assertDatabaseCount('erp_payment_workflows', 1);
@@ -437,6 +440,7 @@ class ErpPaymentNativeWorkflowTest extends TestCase
             'id_divisi' => $division->id_divisi, 'tgl_pengajuan' => '2026-12-09', 'kategori_payment' => $category->name,
             'vendor_toko' => 'Vendor Uji', 'penerima_pj' => 'Pemohon Uji',
             'items' => [['keterangan' => 'Beban', 'nominal' => '10.25']],
+            'request_initial_approval' => '1',
             'request_attachments' => [$pdf('invoice.pdf'), $pdf('nota.pdf')],
         ])->assertRedirect(route('payment.index'))->assertSessionHasNoErrors();
         $payment = PaymentPlan::query()->sole()->id_payment;

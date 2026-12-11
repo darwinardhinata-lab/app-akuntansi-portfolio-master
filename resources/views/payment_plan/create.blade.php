@@ -201,6 +201,7 @@
                 </div>
 
                 @if($erpWorkflow ?? null)
+                    @include('payment_plan.erp_initial_approval', ['requestApproval' => false])
                     @include('payment_plan.erp_attachment_picker')
                 @endif
 

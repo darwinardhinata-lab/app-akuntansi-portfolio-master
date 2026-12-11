@@ -3,7 +3,6 @@
 namespace App\Modules\PaymentPlan\Native;
 
 use App\Models\MasterDivisi;
-use App\Models\PaymentCategory;
 use App\Models\PaymentPlan;
 use App\Modules\Platform\Support\OperationalCompany;
 use App\Support\PaymentFundingAccount;
@@ -75,19 +74,24 @@ final class Workflow
         abort_unless($actor['divisions'] && ($division === null || in_array($division, $actor['divisions'], true)), 403);
     }
 
-    public function register(PaymentPlan $payment, array $actor): void
+    public function register(PaymentPlan $payment, array $actor, bool $requestApproval = false): void
     {
         $this->authorizeSubmission($actor, (int) $payment->id_divisi);
-        $ids = config('payment_plan_erp.request_approval_exempt_categories', []);
-        $exempt = PaymentCategory::active()->whereIn('id', $ids)
-            ->whereRaw('UPPER(name) = ?', [$payment->kategori_payment])->exists();
         DB::table('erp_payment_workflows')->insert([
             'payment_id' => $payment->id_payment, 'company_id' => $actor['company'],
-            'requester_id' => $actor['id'], 'request_approval_required' => ! $exempt,
-            'request_status' => $exempt ? 'ready' : 'submitted',
+            'requester_id' => $actor['id'],
+            ...self::requestApprovalState($requestApproval),
             'request_fingerprint' => $this->fingerprint($payment->load('details', 'divisi')),
             'created_at' => now(), 'updated_at' => now(),
         ]);
+    }
+
+    public static function requestApprovalState(bool $requestApproval): array
+    {
+        return [
+            'request_approval_required' => $requestApproval,
+            'request_status' => $requestApproval ? 'submitted' : 'ready',
+        ];
     }
 
     public function visible(array $actor): Builder

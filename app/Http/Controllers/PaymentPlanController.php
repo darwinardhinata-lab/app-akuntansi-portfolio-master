@@ -240,6 +240,7 @@ class PaymentPlanController extends Controller
             $erpWorkflow->authorizeSubmission($actor, $request->integer('id_divisi'));
             $request->merge(['jenis_transaksi' => 'PENDING']);
             $request->validate([
+                'request_initial_approval' => 'sometimes|boolean',
                 'request_attachments' => 'sometimes|array|max:'.\App\Modules\PaymentPlan\Native\RequestAttachments::MAX_FILES,
                 'request_attachments.*' => \App\Modules\PaymentPlan\Native\RequestAttachments::FILE_RULE,
                 'ref_bill_number' => 'nullable|string|max:100',
@@ -410,7 +411,7 @@ class PaymentPlanController extends Controller
                 foreach ($request->file('request_attachments', []) as $attachment) {
                     $attachments->insert($paymentPlan->id_payment, $attachment, $privateFiles);
                 }
-                $erpWorkflow->register($paymentPlan, $actor);
+                $erpWorkflow->register($paymentPlan, $actor, $request->boolean('request_initial_approval'));
             }
             DB::commit();
             $committed = true;

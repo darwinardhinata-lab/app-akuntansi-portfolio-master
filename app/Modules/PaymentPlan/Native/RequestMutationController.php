@@ -26,7 +26,8 @@ final class RequestMutationController
     public static function revision(PaymentPlan $record, object $stage): string
     {
         return hash('sha256', json_encode([
-            $stage->request_fingerprint, $record->getAttributes(),
+            $stage->request_fingerprint, $stage->request_status, (bool) $stage->request_approval_required,
+            $record->getAttributes(),
             $record->details->sortBy('id_detail')->values()->map->getAttributes()->all(),
         ], JSON_THROW_ON_ERROR));
     }
@@ -42,6 +43,7 @@ final class RequestMutationController
 
         return response()->view('payment_plan.erp_request_edit', [
             'payment' => $record, 'categories' => $categories, 'revision' => self::revision($record, $stage),
+            'requestApproval' => (bool) $stage->request_approval_required,
         ])->header('Cache-Control', 'private, no-store');
     }
 
@@ -50,6 +52,7 @@ final class RequestMutationController
         $actor = $this->workflow->actor($request);
         $data = $request->validate([
             'revision' => 'required|string|size:64',
+            'request_initial_approval' => 'sometimes|boolean',
             'tgl_pengajuan' => 'required|date_format:Y-m-d',
             'tgl_transaksi' => 'nullable|date_format:Y-m-d',
             'jatuh_tempo' => 'nullable|date_format:Y-m-d',
@@ -73,7 +76,8 @@ final class RequestMutationController
         DB::transaction(function () use ($request, $payment, $actor, $data) {
             [$stage, $record] = $this->load($actor, $request, $payment, true);
             $this->assertRevision($record, $stage, $data['revision']);
-            $categoryChanges = $this->categoryChanges($data['kategori_payment'], $record);
+            $this->validateCategory($data['kategori_payment'], $record);
+            $approval = Workflow::requestApprovalState((bool) ($data['request_initial_approval'] ?? $stage->request_approval_required));
             $this->saveItems($record, $data['items']);
 
             $record->fill(collect($data)->only([
@@ -88,7 +92,7 @@ final class RequestMutationController
             ])->save();
             $record->refresh()->load('details', 'divisi');
 
-            DB::table('erp_payment_workflows')->where('payment_id', $payment)->update($categoryChanges + [
+            DB::table('erp_payment_workflows')->where('payment_id', $payment)->update($approval + [
                 'request_fingerprint' => $this->workflow->fingerprint($record), 'updated_at' => now(),
             ]);
             SystemLog::record('UPDATE', 'Payment Plan', 'Mengubah pengajuan '.$record->no_transaksi);
@@ -134,18 +138,11 @@ final class RequestMutationController
             && hash_equals($stage->request_fingerprint, $this->workflow->fingerprint($record)), 409, __('payment_request_edit.stale'));
     }
 
-    private function categoryChanges(string $category, PaymentPlan $record): array
+    private function validateCategory(string $category, PaymentPlan $record): void
     {
-        if ($category === $record->kategori_payment) {
-            return [];
-        }
-        $choice = PaymentCategory::active()->where('name', $category)->first();
-        if (!$choice) {
+        if ($category !== $record->kategori_payment && !PaymentCategory::active()->where('name', $category)->exists()) {
             throw ValidationException::withMessages(['kategori_payment' => __('payment_request_edit.invalid_category')]);
         }
-        $exempt = in_array((int) $choice->id, array_map('intval', config('payment_plan_erp.request_approval_exempt_categories', [])), true);
-
-        return ['request_approval_required' => !$exempt, 'request_status' => $exempt ? 'ready' : 'submitted'];
     }
 
     private function saveItems(PaymentPlan $record, array $updates): void
