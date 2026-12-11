@@ -52,6 +52,7 @@ final class Workflow
                 'divisions' => MasterDivisi::where('status_aktif', true)->pluck('id_divisi')
                     ->map(static fn ($id) => (int) $id)->all(),
                 'roles' => [self::MANAGER, ...self::CENTRAL],
+                'is_admin' => true,
             ];
         }
 
@@ -146,7 +147,8 @@ final class Workflow
     public static function isAccountPlanner(object $stage, array $actor): bool
     {
         return (bool) array_intersect($actor['roles'], [self::FINANCE, self::FINANCE_MANAGER])
-            && !in_array($actor['id'], [(int) $stage->requester_id, (int) $stage->request_director_id], true);
+            && ((int) $stage->requester_id !== $actor['id'] || ($actor['is_admin'] ?? false))
+            && (int) $stage->request_director_id !== $actor['id'];
     }
 
     public static function canPlanAccounts(PaymentPlan $source, object $stage): bool

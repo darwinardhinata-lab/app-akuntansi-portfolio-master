@@ -275,6 +275,23 @@ class ErpPaymentNativeWorkflowTest extends TestCase
         $plan = ['revision' => Workflow::accountPlanRevision($planState()), 'funding_account' => '111202', 'expense_coa' => '620001'];
         $this->actingAs($actors[Workflow::MANAGER])->get(route('payment.index'))->assertOk()->assertDontSee($planRoute);
         $this->patchJson($planRoute, $plan)->assertForbidden();
+
+        $submitter = $actors[Workflow::MANAGER];
+        $financeRole = Role::where('code', Workflow::FINANCE)->value('id');
+        $submitter->platformRoles()->attach($financeRole, ['company_id' => $company->id]);
+        $this->get(route('payment.index'))->assertOk()->assertDontSee($planRoute);
+        $this->patchJson($planRoute, $plan)->assertForbidden();
+
+        $submitter->forceFill(['role' => 'ADMIN'])->save();
+        $this->get(route('payment.index'))->assertOk()->assertSee($planRoute);
+        $this->from(route('payment.index'))->patch($planRoute, array_replace($plan, ['funding_account' => '111103']))
+            ->assertRedirect(route('payment.index'))->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('erp_payment_workflows', [
+            'payment_id' => $payment->id_payment, 'planned_funding_account' => '111103', 'planned_expense_coa' => '620001',
+        ]);
+        $this->postJson(route('payment.erp.batch.store'), $batchInput)->assertForbidden();
+
+        $plan['revision'] = Workflow::accountPlanRevision($planState());
         $this->actingAs($finance)->get(route('payment.index'))->assertOk()->assertSee($planRoute)
             ->assertSee('Mandiri IDR 3')->assertSee('Mandiri USD 2')->assertSee('620002');
         $this->patchJson($planRoute, array_replace($plan, ['expense_coa' => '111103']))
