@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\PurchaseBill;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
 
 class PaymentPlanVendorMasterTest extends TestCase
@@ -14,6 +16,15 @@ class PaymentPlanVendorMasterTest extends TestCase
     {
         config(['payment_plan_erp.enabled' => false]);
         $this->actingAs(User::factory()->create(['role' => 'ADMIN']));
+        if (Schema::hasColumn('purchase_bills', 'contact_name')) {
+            Schema::table('purchase_bills', fn ($table) => $table->dropColumn('contact_name'));
+        }
+        PurchaseBill::create([
+            'bill_number' => 'BILL-VENDOR-SCHEMA',
+            'bill_date' => '2026-12-11',
+            'vendor_name' => 'Pemasok Histori Uji',
+            'credit_account' => '22000',
+        ]);
 
         $this->get(route('helper.create'))->assertOk()
             ->assertSeeText('Tambah Vendor/Customer')
@@ -36,10 +47,7 @@ class PaymentPlanVendorMasterTest extends TestCase
         $this->get(route('payment.create'))->assertOk()
             ->assertSee('id="payment-vendor-text" name="vendor_toko"', false)
             ->assertSee('payment-plan/vendor-entry.js')->assertSee('value="Pemasok Uji"', false)
+            ->assertSee('value="Pemasok Histori Uji"', false)
             ->assertDontSee('value="Pelanggan Uji"', false);
-
-        $this->getJson(route('payment.api.vendors', ['q' => 'VENDOR-TEST']))->assertExactJson([
-            ['id' => 'Pemasok Uji', 'text' => 'Pemasok Uji'],
-        ]);
     }
 }

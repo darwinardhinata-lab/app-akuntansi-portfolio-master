@@ -6,6 +6,7 @@ use App\Models\HelperCode;
 use App\Models\PurchaseBill;
 use App\Models\PurchaseOrder;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 
 final class VendorOptions
 {
@@ -16,8 +17,11 @@ final class VendorOptions
             ->select('entity_name')->distinct()->pluck('entity_name');
 
         foreach ([PurchaseBill::class, PurchaseOrder::class] as $model) {
-            $vendors = $vendors->merge($model::whereNotNull('contact_name')
-                ->select('contact_name')->distinct()->orderBy('contact_name')->limit(20)->pluck('contact_name'));
+            $columns = Schema::getColumnListing((new $model)->getTable());
+            foreach (array_intersect(['vendor_name', 'contact_name'], $columns) as $column) {
+                $vendors = $vendors->merge($model::whereNotNull($column)
+                    ->select($column)->distinct()->orderBy($column)->limit(20)->pluck($column));
+            }
         }
 
         return $vendors->map(fn ($vendor) => trim((string) $vendor))
