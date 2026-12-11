@@ -384,10 +384,11 @@ class ErpPaymentNativeWorkflowTest extends TestCase
             'id' => ['Cari, pilih, atau ketik nama pemasok', 'Simpan Pengajuan', 'Lampiran Pengajuan', 'Pilih File', 'Tidak ada file dipilih', 'hh/bb/tttt', 'Pcs'],
         ] as $locale => [$vendor, $save, $attachments, $picker, $empty, $date, $unit]) {
             $form = $this->withSession(['locale' => $locale])->get(route('payment.create'))->assertOk();
-            foreach ([$vendor, $save, $attachments, $picker, $empty, $date] as $text) {
+            foreach ([$save, $attachments, $picker, $empty, $date] as $text) {
                 $form->assertSeeText($text);
             }
-            $form->assertSee('placeholder="'.$unit.'"', false)
+            $form->assertSee('placeholder="'.$vendor.'"', false)
+                ->assertSee('placeholder="'.$unit.'"', false)
                 ->assertSee('name="items[__IDX__][bukti_file]"', false)
                 ->assertSee('name="request_attachments[]"', false);
             if ($locale !== 'id') {

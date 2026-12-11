@@ -38,22 +38,26 @@ class HelperCodeController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
-            'helper_code'    => 'required|unique:helper_codes,helper_code',
-            'entity_name'    => 'required|string|max:255',
-            'normal_balance' => 'required|in:DEBET,KREDIT'
+        if (is_string($request->input('helper_code'))) {
+            $request->merge(['helper_code' => mb_strtoupper(trim($request->input('helper_code')))]);
+        }
+        $data = $request->validate([
+            'helper_code' => 'required|string|max:20|unique:helper_codes,helper_code',
+            'entity_name' => 'required|string|max:100',
+            'marketing_name' => 'nullable|string|max:50',
+            'party_type' => ['required', \Illuminate\Validation\Rule::in(array_keys(HelperCode::PARTY_BALANCES))],
         ]);
 
         HelperCode::create([
-            'helper_code'    => strtoupper($request->helper_code),
-            'entity_name'    => $request->entity_name,
-            'marketing_name' => $request->marketing_name ?? '-',
-            'normal_balance' => $request->normal_balance,
+            'helper_code' => $data['helper_code'],
+            'entity_name' => $data['entity_name'],
+            'marketing_name' => $data['marketing_name'] ?? '-',
+            'normal_balance' => HelperCode::PARTY_BALANCES[$data['party_type']],
         ]);
 
         SystemLog::record('CREATE', 'Helper Code', 'Menambahkan kode bantu baru: ' . strtoupper($request->helper_code) . ' - ' . $request->entity_name);
 
-        return redirect()->route('helper.index')->with('success', 'Kode Bantu (Relasi) berhasil ditambahkan manual!');
+        return redirect()->route('helper.index')->with('success', __('vendor_customer.saved'));
     }
 
     public function destroy($id)

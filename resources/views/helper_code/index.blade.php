@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('top_bar_left')
-    <x-breadcrumb :links="[__('erp.master_data') => '#', __('erp.bc_helper_code') => null]" />
+    <x-breadcrumb :links="[__('erp.master_data') => '#', __('vendor_customer.title') => null]" />
 @endsection
 
 @section('content')
@@ -27,8 +27,8 @@
     
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center mb-4 gap-3">
         <div>
-            <h3 class="fw-bold mb-1 text-dark">{{ __('erp.helper_code_master_relation') }}</h3>
-            <p class="text-muted small mb-0">{{ __('erp.manage_entity_list_report_automation') }}</p>
+            <h3 class="fw-bold mb-1 text-dark">{{ __('vendor_customer.title') }}</h3>
+            <p class="text-muted small mb-0">{{ __('vendor_customer.description') }}</p>
         </div>
         <div class="d-flex flex-wrap gap-2">
             <button type="button" class="btn btn-danger fw-bold px-3 shadow-sm flex-grow-1 flex-md-grow-0" id="btnTriggerDelete" style="display:none;">{{ __('erp.delete_selected') }}</button>
@@ -38,7 +38,7 @@
             </button>
 
             <a href="{{ route('helper.create') }}" class="btn btn-primary fw-bold px-3 shadow-sm flex-grow-1 flex-md-grow-0">
-                <i class="fa-solid fa-plus me-1"></i> {{ __('erp.create_manual_btn') }}
+                <i class="fa-solid fa-plus me-1"></i> {{ __('vendor_customer.create') }}
             </a>
         </div>
     </div>
@@ -100,7 +100,8 @@
                         <tr>
                             <th width="5%"><input type="checkbox" class="form-check-input" id="masterCheckbox"></th>
                             <th width="15%">{{ __('erp.helper_code') }}</th>
-                            <th width="35%">{{ __('erp.entity_name') }}</th>
+                            <th width="25%">{{ __('erp.entity_name') }}</th>
+                            <th width="10%">{{ __('vendor_customer.party_type') }}</th>
                             <th width="15%">{{ __('erp.category') }}</th>
                             <th width="15%">{{ __('erp.balance_position') }}</th>
                             <th width="15%" class="text-center">{{ __('erp.action') }}</th>
@@ -112,10 +113,11 @@
                                 <td><input type="checkbox" name="ids[]" value="{{ $helper->helper_code }}" class="form-check-input row-checkbox"></td>
                                 <td class="fw-bold text-dark">{{ $helper->helper_code }}</td>
                                 <td class="fw-medium">{{ $helper->entity_name }}</td>
+                                <td>{{ $helper->partyType() ? __('vendor_customer.'.$helper->partyType()) : '—' }}</td>
                                 <td><span class="text-muted">{{ $helper->marketing_name ?? '-' }}</span></td>
                                 <td>
                                     <span class="badge-balance {{ ($helper->normal_balance ?? 'DEBET') == 'DEBET' ? 'bg-debet' : 'bg-kredit' }}">
-                                        {{ $helper->normal_balance ?? 'DEBET' }}
+                                        {{ $helper->partyType() ? __('vendor_customer.'.$helper->partyType().'_position') : '—' }}
                                     </span>
                                 </td>
                                 <td class="text-center">
@@ -127,7 +129,7 @@
                                 </td>
                             </tr>
                         @empty
-                            <tr><td colspan="6" class="text-center py-5">{{ __('erp.data_empty_or_not_found') }}</td></tr>
+                            <tr><td colspan="7" class="text-center py-5">{{ __('erp.data_empty_or_not_found') }}</td></tr>
                         @endforelse
                     </tbody>
                 </table>

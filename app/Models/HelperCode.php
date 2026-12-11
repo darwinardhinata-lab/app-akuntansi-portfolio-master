@@ -7,6 +7,15 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class HelperCode extends Model
 {
+    public const PARTY_BALANCES = ['vendor' => 'KREDIT', 'customer' => 'DEBET'];
+
+    public function partyType(): ?string
+    {
+        $type = array_search($this->normal_balance, self::PARTY_BALANCES, true);
+
+        return $type === false ? null : $type;
+    }
+
     // Pengaturan Primary Key karena menggunakan string (helper_code)
     protected $primaryKey = 'helper_code';
     public $incrementing = false;
