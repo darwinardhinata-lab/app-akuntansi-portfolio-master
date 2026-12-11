@@ -31,7 +31,7 @@ final class Accounting
     public function approveBasis(PaymentPlan $payment, string $funding, ?string $expense): array
     {
         $categoryIds = config('payment_plan_erp.direct_expense_category_ids', []);
-        if ($funding !== '111103' || ! $expense || $payment->ref_po_number || $payment->ref_bill_number
+        if ($funding !== Workflow::BATCH_BANK || ! $expense || $payment->ref_po_number || $payment->ref_bill_number
             || ! PaymentCategory::active()->whereIn('id', $categoryIds)->where('name', $payment->kategori_payment)->exists()) {
             throw ValidationException::withMessages(['expense_coa' => 'Pilot hanya untuk beban langsung pada kategori yang ditetapkan Finance, Mandiri IDR 3, tanpa tautan PO atau tagihan AP.']);
         }
@@ -127,7 +127,7 @@ final class Accounting
             $this->assertProof($paid);
             abort_unless($this->expense($snapshot['accounting']['expense']['account_code']) === $snapshot['accounting']['expense'], 409);
             $funding = PaymentFundingAccount::resolve($record->funding_account);
-            abort_unless($funding === '111103' && $snapshot['accounting']['funding'] === $funding, 409);
+            abort_unless($funding === Workflow::BATCH_BANK && $snapshot['accounting']['funding'] === $funding, 409);
 
             $amount = (string) $paid->amount;
             $lines = [

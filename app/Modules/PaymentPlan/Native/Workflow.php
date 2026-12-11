@@ -14,6 +14,9 @@ use Illuminate\Validation\ValidationException;
 
 final class Workflow
 {
+    public const BATCH_BANK = '111103';
+    public const PLANNING_BANKS = [self::BATCH_BANK => 'Mandiri IDR 3', '111202' => 'Mandiri USD 2'];
+
     public const MANAGER = 'PPL_DIVISION_MANAGER';
     public const FINANCE = 'PPL_FINANCE_STAFF';
     public const FINANCE_MANAGER = 'PPL_FINANCE_MANAGER';
@@ -140,6 +143,25 @@ final class Workflow
         return (bool) array_intersect($actor['roles'], [self::FINANCE, self::FINANCE_MANAGER]);
     }
 
+    public static function isAccountPlanner(object $stage, array $actor): bool
+    {
+        return (bool) array_intersect($actor['roles'], [self::FINANCE, self::FINANCE_MANAGER])
+            && !in_array($actor['id'], [(int) $stage->requester_id, (int) $stage->request_director_id], true);
+    }
+
+    public static function canPlanAccounts(PaymentPlan $source, object $stage): bool
+    {
+        return $stage->request_status === 'ready' && $stage->batch_id === null
+            && $source->status_payment === 'PENGAJUAN' && empty($source->journal_id);
+    }
+
+    public static function accountPlanRevision(object $stage): string
+    {
+        return hash('sha256', json_encode([
+            $stage->request_fingerprint, $stage->planned_funding_account, $stage->planned_expense_coa,
+        ], JSON_THROW_ON_ERROR));
+    }
+
     public function batch(array $ids, array $actor, string $funding, string $date, array $recipientBanks = [], array $expenses = [], array $directOperatingExpenses = []): int
     {
         abort_unless($this->canMake($actor), 403);
@@ -151,6 +173,12 @@ final class Workflow
             }
             abort_if($rows->contains(fn ($row) => in_array((int) $actor['id'],
                 [(int) $row->requester_id, (int) $row->request_director_id], true)), 403);
+            if ($funding !== self::BATCH_BANK) {
+                throw ValidationException::withMessages(['funding_account' => __('payment_account_plan.batch_idr_only')]);
+            }
+            if ($rows->contains(fn ($row) => $row->planned_funding_account !== null && $row->planned_funding_account !== $funding)) {
+                throw ValidationException::withMessages(['funding_account' => __('payment_account_plan.batch_bank_mismatch')]);
+            }
             $funding = PaymentFundingAccount::resolve($funding);
             $payments = PaymentPlan::with('details', 'divisi')->whereIn('id_payment', $ids)->orderBy('id_payment')->lockForUpdate()->get()->keyBy('id_payment');
             $total = $payments->reduce(fn (string $sum, PaymentPlan $payment) => bcadd($sum, (string) $payment->nominal, 2), '0.00');
@@ -167,13 +195,18 @@ final class Workflow
                     && bccomp((string) $payment->nominal, '0', 2) > 0
                     && hash_equals($row->request_fingerprint, $this->fingerprint($payment)), 409);
                 $snapshot = $this->paymentData($payment) + ['recipientBank' => $recipientBanks[$row->payment_id] ?? null];
+                $expense = $expenses[$row->payment_id] ?? $row->planned_expense_coa;
+                if ($row->planned_expense_coa !== null && $row->planned_expense_coa !== $expense) {
+                    throw ValidationException::withMessages(['expense_coa' => __('payment_account_plan.batch_expense_mismatch')]);
+                }
+                $snapshot['plannedExpense'] = $row->planned_expense_coa;
                 if (Accounting::enabled()) {
                     if (! in_array($directOperatingExpenses[$row->payment_id] ?? null, [1, '1'], true)) {
                         throw ValidationException::withMessages([
                             'direct_operating_expense' => 'Konfirmasi beban operasional langsung untuk setiap pengajuan yang dipilih.',
                         ]);
                     }
-                    $snapshot['accounting'] = app(Accounting::class)->approveBasis($payment, $funding, $expenses[$row->payment_id] ?? null)
+                    $snapshot['accounting'] = app(Accounting::class)->approveBasis($payment, $funding, $expense)
                         + ['confirmed_direct_operating_expense' => true];
                 }
                 DB::table('erp_payment_workflows')->where('payment_id', $row->payment_id)->update([

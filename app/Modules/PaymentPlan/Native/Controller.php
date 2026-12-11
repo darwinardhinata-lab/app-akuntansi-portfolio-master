@@ -34,12 +34,14 @@ final class Controller extends BaseController
         $ids = $this->workflow->visible($actor)->where('request_status', 'ready')
             ->whereNull('batch_id')->where('requester_id', '<>', $actor['id'])->select('payment_id');
         $payments = PaymentPlan::whereIn('id_payment', $ids)->with('divisi')->orderBy('id_payment')->paginate(50);
-        $accounts = PaymentFundingAccount::options();
+        $accounts = PaymentFundingAccount::options()->where('account_code', Workflow::BATCH_BANK);
+        $plans = $this->workflow->visible($actor)->whereIn('payment_id', $payments->pluck('id_payment'))
+            ->get(['payment_id', 'planned_funding_account', 'planned_expense_coa'])->keyBy('payment_id');
 
         $accountingEnabled = Accounting::enabled();
         $expenses = $accountingEnabled ? SettlementExpenseAccount::eligible()->orderBy('account_code')->get() : collect();
 
-        return view('payment_plan.erp_batch_create', compact('payments', 'accounts', 'accountingEnabled', 'expenses'));
+        return view('payment_plan.erp_batch_create', compact('payments', 'accounts', 'accountingEnabled', 'expenses', 'plans'));
     }
 
     public function createBatch(Request $request)

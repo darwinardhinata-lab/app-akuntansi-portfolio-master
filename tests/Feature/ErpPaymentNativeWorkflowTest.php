@@ -238,6 +238,10 @@ class ErpPaymentNativeWorkflowTest extends TestCase
                 'normal_balance' => 'DEBET', 'report_pos' => 'NERACA'],
             ['account_code' => '620001', 'account_name' => 'Beban jasa', 'coa_type' => 'Beban',
                 'normal_balance' => 'DEBET', 'report_pos' => 'LABA RUGI'],
+            ['account_code' => '111202', 'account_name' => 'Mandiri USD 2', 'coa_type' => 'Cash & Bank',
+                'normal_balance' => 'DEBET', 'report_pos' => 'NERACA'],
+            ['account_code' => '620002', 'account_name' => 'Beban ATK', 'coa_type' => 'Beban',
+                'normal_balance' => 'DEBET', 'report_pos' => 'LABA RUGI'],
         ]);
 
         $request = [
@@ -263,7 +267,41 @@ class ErpPaymentNativeWorkflowTest extends TestCase
         $this->postJson(route('payment.erp.batch.store'), $batchInput)
             ->assertUnprocessable()->assertJsonValidationErrors('direct_operating_expense.'.$payment->id_payment);
         $batchInput['direct_operating_expense'] = [$payment->id_payment => '1'];
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            DB::connection()->getPdo()->sqliteCreateFunction('DATE_FORMAT', fn ($date, $format) => substr($date, 0, 7), 2);
+        }
+        $planRoute = route('payment.erp.requests.accounts', $payment->id_payment);
+        $planState = fn () => DB::table('erp_payment_workflows')->where('payment_id', $payment->id_payment)->firstOrFail();
+        $plan = ['revision' => Workflow::accountPlanRevision($planState()), 'funding_account' => '111202', 'expense_coa' => '620001'];
+        $this->actingAs($actors[Workflow::MANAGER])->get(route('payment.index'))->assertOk()->assertDontSee($planRoute);
+        $this->patchJson($planRoute, $plan)->assertForbidden();
+        $this->actingAs($finance)->get(route('payment.index'))->assertOk()->assertSee($planRoute)
+            ->assertSee('Mandiri IDR 3')->assertSee('Mandiri USD 2')->assertSee('620002');
+        $this->patchJson($planRoute, array_replace($plan, ['expense_coa' => '111103']))
+            ->assertUnprocessable()->assertJsonValidationErrors('expense_coa');
+        $this->patchJson($planRoute, array_replace($plan, ['funding_account' => '111101']))
+            ->assertUnprocessable()->assertJsonValidationErrors('funding_account');
+        $this->from(route('payment.index'))->patch($planRoute, $plan)->assertRedirect(route('payment.index'));
+        $this->assertDatabaseHas('erp_payment_workflows', [
+            'payment_id' => $payment->id_payment, 'planned_funding_account' => '111202', 'planned_expense_coa' => '620001',
+        ]);
+        $this->get(route('payment.erp.batch.create'))->assertOk()->assertSee(__('payment_account_plan.usd_planning'));
+        $this->postJson(route('payment.erp.batch.store'), $batchInput)
+            ->assertUnprocessable()->assertJsonValidationErrors('funding_account');
+        $this->postJson(route('payment.erp.batch.store'), array_replace($batchInput, ['funding_account' => '111202']))
+            ->assertUnprocessable()->assertJsonValidationErrors('funding_account');
+        $this->patchJson($planRoute, $plan)->assertConflict();
+
+        $plan['revision'] = Workflow::accountPlanRevision($planState());
+        $plan['funding_account'] = '111103';
+        $this->patch($planRoute, $plan)->assertRedirect()->assertSessionHasNoErrors();
+        $this->postJson(route('payment.erp.batch.store'), array_replace($batchInput, [
+            'expense_coa' => [$payment->id_payment => '620002'],
+        ]))->assertUnprocessable()->assertJsonValidationErrors('expense_coa');
+        unset($batchInput['expense_coa']);
         $this->post(route('payment.erp.batch.store'), $batchInput)->assertRedirect()->assertSessionHasNoErrors();
+        $plan['revision'] = Workflow::accountPlanRevision($planState());
+        $this->patchJson($planRoute, $plan)->assertConflict();
         $batch = DB::table('erp_payment_batches')->value('id');
         $args = ['batch' => $batch, 'payment' => $payment->id_payment];
         $decision = route('payment.erp.batch.decision', $batch);

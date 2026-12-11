@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\PaymentPlan\Native\AccountPlanningController;
 use App\Modules\PaymentPlan\Native\HistoryArchive;
 use App\Modules\PaymentPlan\Native\RequestMutationController;
 use App\Modules\PaymentPlan\Http\Controllers\WorkflowController;
@@ -21,6 +22,7 @@ Route::get('/payment-plan/bank/{id}/print', [WorkflowController::class, 'printRe
 Route::get('/payment-plan/archive', HistoryArchive::class)->middleware('auth')->name('payment.archive');
 
 Route::middleware('auth')->prefix('payment-plan/erp/requests')->name('payment.erp.requests.')->group(function () {
+    Route::patch('{payment}/accounts', AccountPlanningController::class)->whereNumber('payment')->name('accounts');
     Route::get('{payment}/edit', [RequestMutationController::class, 'edit'])->whereNumber('payment')->name('edit');
     Route::put('{payment}', [RequestMutationController::class, 'update'])->whereNumber('payment')->name('update');
     Route::delete('{payment}', [RequestMutationController::class, 'destroy'])->whereNumber('payment')->name('destroy');

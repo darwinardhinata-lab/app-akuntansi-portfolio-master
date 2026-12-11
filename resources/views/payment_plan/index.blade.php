@@ -193,6 +193,13 @@
         </form>
     </div>
 
+    @php
+        $showAccountPlan = !$erpHistory && $erpWorkflow && $erpWorkflow->canMake($erpActor);
+        $planningBanks = \App\Modules\PaymentPlan\Native\Workflow::PLANNING_BANKS;
+        $expenseAccounts = $showAccountPlan
+            ? \App\Modules\PaymentPlan\Services\SettlementExpenseAccount::eligible()->orderBy('account_code')->pluck('account_name', 'account_code')
+            : collect();
+    @endphp
     <div class="card shadow-sm border-0 mb-4">
         <div class="card-body p-0">
             <div class="table-responsive">
@@ -206,7 +213,7 @@
                             <th>{{ __('erp.no_pp_caps') }}</th>
                             <th>{{ __('erp.date') }}</th>
                             <th>{{ __('erp.payment_category') }}</th>
-                            <th>{{ __('erp.ops_account') }}</th>
+                            <th>{{ $erpWorkflow && !$erpHistory ? __('payment_account_plan.funding') : __('erp.ops_account') }}</th>
                             <th style="min-width: 140px;">{{ __('erp.payment_status_label') }}</th>
                             <th>{{ __('erp.name_pic') }}</th>
                             <th>{{ __('erp.division_label') }}</th>
@@ -214,7 +221,7 @@
                             <th>{{ __('erp.store_name_link') }}</th>
                             <th style="min-width: 220px; white-space: normal;">{{ __('erp.description') }}</th>
                             <th>{{ __('erp.va_account_payment_code') }}</th>
-                            <th style="min-width: 200px;">{{ __('erp.account_detail') }}</th>
+                            <th style="min-width: 200px;">{{ $erpWorkflow && !$erpHistory ? __('payment_account_plan.expense') : __('erp.account_detail') }}</th>
                             <th>{{ __('erp.item_label') }}</th>
                             <th class="text-end">{{ __('erp.submission_rp') }}</th>
                             <th class="text-end">{{ __('erp.actual_rp') }}</th>
@@ -226,7 +233,16 @@
                         @if(isset($payment_plans))
                             @forelse ($payment_plans as $item)
                             @php $details = $item->details ?? collect(); @endphp
-                            @php $stage = $erpStages[$item->id_payment] ?? null; @endphp
+                            @php
+                                $stage = $erpStages[$item->id_payment] ?? null;
+                                $canPlan = $showAccountPlan && $stage
+                                    && $erpWorkflow::isAccountPlanner($stage, $erpActor) && $erpWorkflow::canPlanAccounts($item, $stage);
+                                $planForm = 'payment-account-plan-'.$item->id_payment;
+                                $fundingCode = $stage?->funding_account ?? $stage?->planned_funding_account;
+                                $snapshot = $stage?->settlement_snapshot ? json_decode($stage->settlement_snapshot, true) : [];
+                                $expenseCode = $snapshot['accounting']['expense']['account_code'] ?? $snapshot['plannedExpense']
+                                    ?? $stage?->planned_expense_coa ?? $item->id_akun;
+                            @endphp
                             <tr>
                                 <td class="text-center py-2">
                                     @unless($erpWorkflow ?? null)<input type="checkbox" class="checkItem" value="{{ $item->no_transaksi }}" style="transform: scale(1.1); cursor: pointer;">@endunless
@@ -243,7 +259,11 @@
                                 <td class="text-center py-2"><span class="badge bg-secondary text-white w-100 py-1">{{ $item->kategori_payment }}</span></td>
                                 <td class="py-2 text-center">
                                     @if($erpWorkflow ?? null)
-                                        <span>{{ $stage?->funding_account ?? ($erpHistory ? $item->jenis_transaksi : '—') }}</span>
+                                        @if($canPlan)
+                                            @include('payment_plan.erp_plan_funding_select')
+                                        @else
+                                            <span>{{ $planningBanks[$fundingCode] ?? $fundingCode ?? ($erpHistory ? $item->jenis_transaksi : '—') }}</span>
+                                        @endif
                                     @else
                                     <form action="{{ route('payment.set_rekening', $item->id_payment) }}" method="POST" class="m-0">
                                         @csrf
@@ -280,7 +300,11 @@
                                 <td class="py-2">{{ $item->rekening_va ?? '-' }}</td>
                                 <td class="py-2 text-center">
                                     @if($erpWorkflow ?? null)
-                                        <span>{{ $item->id_akun ?? '—' }}</span>
+                                        @if($canPlan)
+                                            @include('payment_plan.erp_plan_expense_form')
+                                        @else
+                                            <span>{{ $expenseCode ?? '—' }}</span>
+                                        @endif
                                     @else
                                     <form action="{{ route('payment.set_coa', $item->id_payment) }}" method="POST" class="m-0 coa-searchable-form">
                                         @csrf

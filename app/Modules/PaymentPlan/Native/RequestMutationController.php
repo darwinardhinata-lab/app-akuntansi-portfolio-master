@@ -93,7 +93,8 @@ final class RequestMutationController
             $record->refresh()->load('details', 'divisi');
 
             DB::table('erp_payment_workflows')->where('payment_id', $payment)->update($approval + [
-                'request_fingerprint' => $this->workflow->fingerprint($record), 'updated_at' => now(),
+                'request_fingerprint' => $this->workflow->fingerprint($record),
+                'planned_funding_account' => null, 'planned_expense_coa' => null, 'updated_at' => now(),
             ]);
             SystemLog::record('UPDATE', 'Payment Plan', 'Mengubah pengajuan '.$record->no_transaksi);
         }, 3);
