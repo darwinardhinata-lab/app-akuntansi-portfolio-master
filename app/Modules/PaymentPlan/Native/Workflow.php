@@ -72,10 +72,14 @@ final class Workflow
         return ['id' => $user->id, 'company' => $company->id, 'divisions' => $divisionIds, 'roles' => $roles];
     }
 
+    public function canSubmit(array $actor): bool
+    {
+        return in_array(self::MANAGER, $actor['roles'], true) && $actor['divisions'] !== [];
+    }
+
     public function authorizeSubmission(array $actor, ?int $division = null): void
     {
-        $this->requireRole($actor, self::MANAGER);
-        abort_unless($actor['divisions'] && ($division === null || in_array($division, $actor['divisions'], true)), 403);
+        abort_unless($this->canSubmit($actor) && ($division === null || in_array($division, $actor['divisions'], true)), 403);
     }
 
     public function register(PaymentPlan $payment, array $actor, bool $requestApproval = false): void
@@ -108,6 +112,16 @@ final class Workflow
         return $query;
     }
 
+    public function legacyVisible(\Illuminate\Database\Eloquent\Builder $query, array $actor): \Illuminate\Database\Eloquent\Builder
+    {
+        $query->whereNotIn('id_payment', DB::table('erp_payment_workflows')->select('payment_id'));
+        if (! array_intersect($actor['roles'], self::CENTRAL)) {
+            $query->whereIn('id_divisi', $actor['divisions']);
+        }
+
+        return $query;
+    }
+
     public function stage(Builder $query, ?string $stage): Builder
     {
         $batches = DB::table('erp_payment_batches')->select('id');
@@ -117,7 +131,7 @@ final class Workflow
             'director' => $query->whereIn('batch_id', $batches->whereNull('director_approved_at')),
             'gm' => $query->whereIn('batch_id', $batches->whereNotNull('director_approved_at')->whereNull('authorized_at')),
             'authorized' => $query->whereIn('batch_id', $batches->whereNotNull('authorized_at')),
-            'paid' => $query->whereIn('payment_id', PaymentPlan::where('status_payment', 'PAID')->select('id_payment')),
+            'paid', 'posted' => $query->whereIn('payment_id', PaymentPlan::where('status_payment', strtoupper($stage))->select('id_payment')),
             default => $query,
         };
     }

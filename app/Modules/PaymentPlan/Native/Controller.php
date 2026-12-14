@@ -190,15 +190,21 @@ final class Controller extends BaseController
 
     public function requestAttachments(Request $request, int $payment)
     {
+        return response()->view('payment_plan.erp_request_attachments', $this->requestAttachmentData($request, $payment))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function requestAttachmentData(Request $request, int $payment): array
+    {
         $actor = $this->workflow->actor($request);
         $row = $this->workflow->visible($actor)->where('payment_id', $payment)->firstOrFail();
         $record = PaymentPlan::findOrFail($payment);
         $manager = app(RequestAttachments::class);
 
-        return response()->view('payment_plan.erp_request_attachments', [
+        return [
             'payment' => $record, 'files' => $manager->forPayment($payment),
             'editable' => $manager->canEdit($row, $actor, $request->user()->role === 'ADMIN'),
-        ])->header('Cache-Control', 'private, no-store');
+        ];
     }
 
     public function requestAttachmentPreview(Request $request, int $payment, int $attachment)
@@ -217,14 +223,23 @@ final class Controller extends BaseController
         $request->validate(['attachment' => RequestAttachments::FILE_RULE]);
         app(RequestAttachments::class)->change($request, $payment, $attachment, $request->file('attachment'));
 
-        return redirect()->route('payment.erp.request-attachments.index', $payment)->with('success', 'Lampiran tersimpan.');
+        return $this->attachmentsRedirect($request, $payment)->with('success', __('payment_plan_form.attachment_saved'));
     }
 
     public function requestAttachmentDelete(Request $request, int $payment, int $attachment)
     {
         app(RequestAttachments::class)->change($request, $payment, $attachment, null);
 
-        return redirect()->route('payment.erp.request-attachments.index', $payment)->with('success', 'Lampiran dihapus.');
+        return $this->attachmentsRedirect($request, $payment)->with('success', __('payment_plan_form.attachment_removed'));
+    }
+
+    private function attachmentsRedirect(Request $request, int $payment): \Illuminate\Http\RedirectResponse
+    {
+        if ($request->routeIs('payment.erp.panel.documents.*')) {
+            return redirect(\App\Filament\Pages\NativePaymentTools::getUrl(['tool' => 'documents', 'payment' => $payment], panel: 'erp'));
+        }
+
+        return redirect()->route('payment.erp.request-attachments.index', $payment);
     }
 
     public function attachment(Request $request, int $payment, int $detail)

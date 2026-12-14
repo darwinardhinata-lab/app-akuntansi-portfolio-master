@@ -4,10 +4,12 @@ namespace App\Filament\Pages;
 
 use App\Models\PaymentPlan;
 use App\Modules\PaymentPlan\Native\AccountPlanning;
+use App\Modules\PaymentPlan\Native\HistoryArchive;
 use App\Modules\PaymentPlan\Native\Workflow;
 use App\Modules\PaymentPlan\Services\SettlementExpenseAccount;
 use App\Support\ErpPanelAccess;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
@@ -60,10 +62,41 @@ final class NativePaymentPlans extends Page implements HasTable
 
     protected function getHeaderActions(): array
     {
+        $workflow = app(Workflow::class);
+        $actor = $workflow->actor(request());
+        $canSubmit = $workflow->canSubmit($actor);
+
         return [
+            Action::make('create')->label(__('erp.create_manual_btn'))->visible($canSubmit)
+                ->url(NativePaymentTools::getUrl(['tool' => 'request'])),
+            Action::make('import')->label(__('erp.import_csv_btn'))->visible($canSubmit)
+                ->url(NativePaymentTools::getUrl(['tool' => 'import'])),
+            ActionGroup::make([
+                Action::make('quickCash')->label(__('erp.kas_bank_export'))->url(route('payment.erp.export', 'kas-bank')),
+                Action::make('quickWorklist')->label(__('erp.worklist_manual_ap_dp_deposit'))->url(route('payment.erp.export', 'worklist')),
+                Action::make('filteredCash')->label(__('erp.cash_bank_custom_filter'))->url(fn () => $this->exportUrl('kas-bank')),
+                Action::make('filteredWorklist')->label(__('erp.worklist_manual_custom_filter'))->url(fn () => $this->exportUrl('worklist')),
+            ])->label(__('erp.export_btn'))->button(),
+            ActionGroup::make([
+                Action::make('erpHistory')->label(__('payment_plan_panel.history'))->url(NativePaymentHistory::getUrl()),
+                Action::make('archive')->label(__('payment_archive.title'))
+                    ->visible(HistoryArchive::availableFor($actor))->url(NativePaymentTools::getUrl(['tool' => 'archive'])),
+            ])->label(__('payment_plan_panel.history_menu'))->button(),
             Action::make('operationalWorkflow')->label(__('payment_plan_panel.operational_workflow'))
                 ->url(route('payment.index')),
         ];
+    }
+
+    private function exportUrl(string $flow): string
+    {
+        $stage = $this->getTableFilterState('workflow_stage')['value'] ?? null;
+
+        return route('payment.erp.export', [
+            'flow' => $flow,
+            'all' => 1,
+            'search' => $this->getTableSearch(),
+            'status_payment' => $stage,
+        ]);
     }
 
     public function table(Table $table): Table
@@ -94,9 +127,7 @@ final class NativePaymentPlans extends Page implements HasTable
                     ->options($this->stageOptions())
                     ->query(function (Builder $query, array $data) use ($workflow, $actor): void {
                         $value = $data['value'] ?? null;
-                        if ($value === 'posted') {
-                            $query->where('transaksi_payment_plan.status_payment', 'POSTED');
-                        } elseif (is_string($value) && isset(Workflow::STAGES[$value])) {
+                        if (is_string($value) && ($value === 'posted' || isset(Workflow::STAGES[$value]))) {
                             $query->whereIn('transaksi_payment_plan.id_payment',
                                 $workflow->stage($workflow->visible($actor), $value)->select('payment_id'));
                         }
@@ -104,6 +135,16 @@ final class NativePaymentPlans extends Page implements HasTable
             ])
             ->recordActions([
                 $this->planAccounts($actor),
+                ActionGroup::make([
+                    Action::make('attachments')->label(__('payment_plan_form.attachments'))
+                        ->url(fn (PaymentPlan $record): string => NativePaymentTools::getUrl(['tool' => 'documents', 'payment' => $record->id_payment])),
+                    Action::make('printRequest')->label(__('payment_plan_panel.print_request'))
+                        ->url(fn (PaymentPlan $record): string => route('payment.erp.print', [$record->id_payment, 'request']), shouldOpenInNewTab: true),
+                    Action::make('printSettlement')->label(__('payment_plan_panel.print_settlement'))
+                        ->visible(fn (PaymentPlan $record): bool => $workflow->canViewBatches($actor)
+                            && $record->batch_id && $record->settlement_snapshot)
+                        ->url(fn (PaymentPlan $record): string => route('payment.erp.print', [$record->id_payment, 'settlement']), shouldOpenInNewTab: true),
+                ])->label(__('payment_plan_panel.documents'))->button(),
                 Action::make('settlement')->label(__('payment_settlement_panel.title'))
                     ->visible(fn (PaymentPlan $record): bool => NativePaymentSettlement::canAccess() && (bool) $record->authorized_at)
                     ->url(fn (PaymentPlan $record): string => NativePaymentSettlement::getUrl(['batch' => $record->batch_id])),

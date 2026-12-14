@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\PaymentPlanController;
 use App\Http\Middleware\EnsureErpPanelAccess;
 use App\Modules\PaymentPlan\Native\AccountPlanningController;
 use App\Modules\PaymentPlan\Native\Controller as NativeController;
@@ -39,4 +40,19 @@ Route::middleware(EnsureErpPanelAccess::class)
         Route::post('confirm', [NativeController::class, 'confirmPayment'])->name('confirm');
         Route::post('journal', [NativeController::class, 'postJournal'])->name('post');
         Route::get('proof', [NativeController::class, 'paymentProof'])->name('proof');
+    });
+
+Route::middleware(EnsureErpPanelAccess::class)
+    ->prefix('erp-panel/payment-tools')
+    ->name('payment.erp.panel.')
+    ->group(function () {
+        Route::post('request', [PaymentPlanController::class, 'store'])->name('submit');
+        Route::post('import', [PaymentPlanController::class, 'importErpCsv'])->middleware('throttle:5,1')->name('import');
+
+        Route::prefix('documents/{payment}')->where(['payment' => '[0-9]+'])->name('documents.')
+            ->controller(NativeController::class)->group(function () {
+                Route::post('/', 'requestAttachmentSave')->name('add');
+                Route::patch('{attachment}', 'requestAttachmentSave')->whereNumber('attachment')->name('replace');
+                Route::delete('{attachment}', 'requestAttachmentDelete')->whereNumber('attachment')->name('delete');
+            });
     });

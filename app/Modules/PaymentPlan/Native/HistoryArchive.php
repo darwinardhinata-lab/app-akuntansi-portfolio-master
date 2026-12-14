@@ -46,6 +46,12 @@ final class HistoryArchive
 
     public function __invoke(Request $request, Workflow $workflow): mixed
     {
+        return response()->view('payment_plan.history_archive', $this->viewData($request, $workflow))
+            ->header('Cache-Control', 'private, no-store');
+    }
+
+    public function viewData(Request $request, Workflow $workflow): array
+    {
         $actor = $workflow->actor($request);
         abort_unless(self::availableFor($actor), 404);
         $filters = $request->validate([
@@ -75,9 +81,9 @@ final class HistoryArchive
             ['path' => $request->url(), 'query' => $request->only(['search', 'from', 'to'])]
         );
 
-        return response()->view('payment_plan.history_archive', [
+        return [
             'archive' => $archive, 'snapshotCount' => $snapshot->count(),
             'search' => $search, 'from' => $from, 'to' => $to,
-        ])->header('Cache-Control', 'private, no-store');
+        ];
     }
 }

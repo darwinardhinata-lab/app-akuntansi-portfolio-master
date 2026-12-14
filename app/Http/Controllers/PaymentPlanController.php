@@ -108,13 +108,7 @@ class PaymentPlanController extends Controller
             ->orderBy('id_payment', 'desc');
 
         if ($erpHistory) {
-            $paymentPlansQuery->whereNotIn('id_payment', DB::table('erp_payment_workflows')->select('payment_id'));
-            if (! array_intersect($erpActor['roles'], [
-                ErpPaymentWorkflow::FINANCE, ErpPaymentWorkflow::FINANCE_MANAGER, ErpPaymentWorkflow::DIRECTOR,
-                ErpPaymentWorkflow::GM, ErpPaymentWorkflow::ACCOUNTANT,
-            ])) {
-                $paymentPlansQuery->whereIn('id_divisi', $erpActor['divisions']);
-            }
+            $erpWorkflow->legacyVisible($paymentPlansQuery, $erpActor);
         } elseif ($erpVisible) {
             $paymentPlansQuery->whereIn('id_payment', $erpWorkflow->stage(clone $erpVisible, $filter_status)->select('payment_id'));
         }
@@ -212,8 +206,14 @@ class PaymentPlanController extends Controller
 
     public function create(Request $request)
     {
+        abort_if($request->routeIs('payment.erp.employee') && ! ErpPaymentWorkflow::enabled(), 404);
+
+        return view('payment_plan.create', $this->creationData($request));
+    }
+
+    public function creationData(Request $request): array
+    {
         $erpWorkflow = ErpPaymentWorkflow::enabled() ? app(ErpPaymentWorkflow::class) : null;
-        abort_if($request->routeIs('payment.erp.employee') && ! $erpWorkflow, 404);
         $actor = $erpWorkflow?->actor($request);
         if ($erpWorkflow && $request->user()?->role !== 'ADMIN') {
             $erpWorkflow->authorizeSubmission($actor);
@@ -224,11 +224,13 @@ class PaymentPlanController extends Controller
             ->orderBy('transaction_date', 'desc')->get();
         $payment_categories = PaymentCategory::active()->orderBy('name', 'asc')->get();
 
-        return view('payment_plan.create', compact('divisi', 'purchaseOrders', 'payment_categories', 'erpWorkflow'));
+        return compact('divisi', 'purchaseOrders', 'payment_categories', 'erpWorkflow');
     }
 
     public function store(Request $request)
     {
+        abort_if($request->routeIs('payment.erp.panel.submit') && ! ErpPaymentWorkflow::enabled(), 404);
+
         return $this->storeSubmission($request);
     }
 
@@ -421,7 +423,7 @@ class PaymentPlanController extends Controller
                 return $paymentPlan;
             }
 
-            $response = redirect()->route('payment.index')
+            $response = $this->submissionRedirect($request)
                 ->with('success', "Pengajuan Berhasil Disimpan dengan No: {$no_transaksi}");
 
             return $erpWorkflow ? $response->with('erp_payment_print_request', $paymentPlan->id_payment) : $response;
@@ -498,8 +500,17 @@ class PaymentPlanController extends Controller
             return true;
         }, 3);
 
-        return redirect()->route('payment.index')->with('success', $imported
+        return $this->submissionRedirect($request)->with('success', $imported
             ? count($rows).' pengajuan berhasil diimpor.' : 'CSV ini sudah diimpor.');
+    }
+
+    private function submissionRedirect(Request $request): \Illuminate\Http\RedirectResponse
+    {
+        if ($request->routeIs('payment.erp.panel.submit', 'payment.erp.panel.import')) {
+            return redirect(\App\Filament\Pages\NativePaymentPlans::getUrl(panel: 'erp'));
+        }
+
+        return redirect()->route('payment.index');
     }
 
     public function erpCsvTemplate(Request $request)

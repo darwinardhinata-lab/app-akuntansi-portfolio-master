@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Filament\Pages\NativePaymentBatches;
+use App\Filament\Pages\NativePaymentHistory;
 use App\Filament\Pages\NativePaymentPlans;
+use App\Filament\Pages\NativePaymentTools;
 use App\Filament\Pages\NativePaymentSettlement;
 use App\Models\ErpPaymentBatch;
 use App\Models\PaymentCategory;
@@ -171,6 +173,93 @@ class NativePaymentPlanPanelTest extends TestCase
         $this->assertDatabaseHas('journal_details', ['account_code' => '111103', 'position' => 'KREDIT', 'amount' => '250.00']);
         $this->assertDatabaseHas('transaksi_payment_plan', ['id_payment' => $payment->id_payment, 'status_payment' => 'POSTED']);
         $this->get($settlement)->assertOk()->assertDontSee($post);
+        $printSettlement = route('payment.erp.print', [$payment->id_payment, 'settlement']);
+        $this->get(NativePaymentPlans::getUrl(panel: 'erp'))->assertOk()->assertSee($printSettlement);
+        $this->get($printSettlement)->assertOk()->assertSee('250')->assertSee('结算');
+    }
+
+    public function test_manager_can_create_import_and_manage_private_documents_from_the_panel(): void
+    {
+        Storage::fake('local');
+        [$manager, $own, $outside, $role] = $this->fixture(Workflow::MANAGER);
+        $list = NativePaymentPlans::getUrl(panel: 'erp');
+        $tool = fn (string $name, array $query = []) => NativePaymentTools::getUrl(['tool' => $name] + $query, panel: 'erp');
+        $submit = route('payment.erp.panel.submit');
+        $pdf = fn (string $name) => UploadedFile::fake()->createWithContent($name, "%PDF-1.4\n".$name."\n%%EOF");
+        $this->actingAs($manager)->get($list)->assertOk()->assertSee($tool('request'))->assertSee($tool('import'));
+        $this->get($tool('request'))->assertOk()->assertSee($submit)->assertSee('request_attachments[]')->assertSee('Divisi A')->assertDontSee('Divisi B');
+        $this->get($tool('documents', ['payment' => $outside->id_payment]))->assertNotFound();
+        $this->get($tool('documents', ['payment' => $own->id_payment]))->assertOk()
+            ->assertDontSee(route('payment.erp.panel.documents.add', $own->id_payment));
+        $this->get($tool('archive'))->assertNotFound();
+
+        $this->post($submit, [
+            'id_divisi' => $own->id_divisi, 'tgl_pengajuan' => '2026-12-14',
+            'kategori_payment' => $own->kategori_payment, 'vendor_toko' => 'VENDOR FORM UJI',
+            'penerima_pj' => 'Pemohon Uji', 'items' => [['keterangan' => 'Jasa', 'nominal' => '10.25']],
+            'request_attachments' => [$pdf('invoice-awal.pdf')],
+        ])->assertSessionHasNoErrors()->assertRedirect($list);
+        $payment = PaymentPlan::where('vendor_toko', 'VENDOR FORM UJI')->sole()->id_payment;
+        $documents = $tool('documents', ['payment' => $payment]);
+        $initial = DB::table('erp_payment_request_attachments')->where('payment_id', $payment)->sole();
+
+        $this->get($list)->assertOk()->assertSee(route('payment.erp.print', [$payment, 'request']));
+        $this->get($documents)->assertOk()->assertSee('invoice-awal.pdf');
+        $this->post(route('payment.erp.panel.documents.add', $payment), ['attachment' => $pdf('nota.pdf')])
+            ->assertRedirect($documents);
+        $this->get(route('payment.erp.request-attachments.preview', [$payment, $initial->id]))
+            ->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->patch(route('payment.erp.panel.documents.replace', [$payment, $initial->id]), ['attachment' => $pdf('invoice-revisi.pdf')])
+            ->assertRedirect($documents);
+        Storage::disk('local')->assertMissing($initial->path);
+        $note = DB::table('erp_payment_request_attachments')->where('name', 'nota.pdf')->sole();
+        $this->delete(route('payment.erp.panel.documents.delete', [$payment, $note->id]))->assertRedirect($documents);
+        $this->get(route('payment.erp.print', [$payment, 'request']))->assertOk()->assertSee('invoice-revisi.pdf')->assertDontSee('nota.pdf');
+
+        $import = route('payment.erp.panel.import');
+        $this->get($tool('import'))->assertOk()->assertSee($import)->assertSee(route('payment.erp.template'));
+        $contents = "id_divisi;tgl_pengajuan;kategori_payment;vendor_toko;penerima_pj;rekening_va;nominal;keterangan\n"
+            .$own->id_divisi.';2026-12-14;'.$own->kategori_payment.";VENDOR CSV UJI;Pemohon;1;120.25;Impor uji\n";
+        $this->post($import, ['file_csv' => UploadedFile::fake()->createWithContent('pengajuan.csv', $contents)])
+            ->assertSessionHasNoErrors()->assertRedirect($list);
+        $this->assertDatabaseHas('transaksi_payment_plan', ['vendor_toko' => 'VENDOR CSV UJI', 'status_payment' => 'PENGAJUAN']);
+        $this->assertDatabaseCount('erp_payment_confirmations', 0);
+        $this->assertDatabaseCount('journal_headers', 0);
+
+        $role->permissions()->detach();
+        $this->get($tool('request'))->assertForbidden();
+        $this->post($submit)->assertForbidden();
+        $this->delete(route('payment.erp.panel.documents.delete', [$payment, $initial->id]))->assertForbidden();
+    }
+
+    public function test_panel_history_and_filtered_export_use_existing_read_scopes(): void
+    {
+        [$finance, $ready, $pending] = $this->fixture(Workflow::FINANCE);
+        $legacy = $ready->replicate()->fill(['no_transaksi' => 'RIWAYAT-LAMA-UJI']);
+        $legacy->save();
+        config(['payment_plan_archive.snapshot' => base64_encode(gzencode(json_encode([
+            ['ARCH-UJI-A', '2026-05-01', '111103', '10.000', true, false, false, 'journal_credit', 1],
+            ['ARCH-UJI-B', null, '112201', '2.000', true, true, true, 'pending', 2],
+        ], JSON_THROW_ON_ERROR)))]);
+        $category = PaymentCategory::where('name', $ready->kategori_payment)->sole();
+        $flow = $category->cash_bank_flow === 'KAS_BANK' ? 'kas-bank' : 'worklist';
+
+        $this->actingAs($finance)->get(NativePaymentHistory::getUrl(panel: 'erp'))
+            ->assertOk()->assertSee('RIWAYAT-LAMA-UJI')->assertDontSee($ready->no_transaksi);
+        $this->get(NativePaymentTools::getUrl(['tool' => 'archive', 'search' => 'ARCH-UJI-A'], panel: 'erp'))
+            ->assertOk()->assertSee('ARCH-UJI-A')->assertDontSee('ARCH-UJI-B');
+        $this->get(NativePaymentTools::getUrl(['tool' => 'request'], panel: 'erp'))->assertForbidden();
+
+        $this->prepareLivewire();
+        $export = route('payment.erp.export', ['flow' => $flow, 'all' => 1, 'search' => 'Vendor', 'status_payment' => 'ready']);
+        $test = Livewire::test(NativePaymentPlans::class)->searchTable('Vendor')->filterTable('workflow_stage', 'ready');
+        $action = $test->instance()->getAction($flow === 'kas-bank' ? 'filteredCash' : 'filteredWorklist');
+        $this->assertSame($export, $action->getUrl());
+        $csv = $this->get($export)->assertOk()->streamedContent();
+        $this->assertStringContainsString($ready->no_transaksi, $csv);
+        $this->assertStringNotContainsString($pending->no_transaksi, $csv);
+        $this->assertStringNotContainsString($legacy->no_transaksi, $csv);
+        $this->assertDatabaseCount('journal_headers', 0);
     }
 
     private function prepareLivewire(): void
