@@ -31,9 +31,7 @@ final class Controller extends BaseController
     {
         $actor = $this->workflow->actor($request);
         abort_unless($this->workflow->canMake($actor), 403);
-        $ids = $this->workflow->visible($actor)->where('request_status', 'ready')
-            ->whereNull('batch_id')->where('requester_id', '<>', $actor['id'])->select('payment_id');
-        $payments = PaymentPlan::whereIn('id_payment', $ids)->with('divisi')->orderBy('id_payment')->paginate(50);
+        $payments = app(BatchPreparation::class)->candidates($actor)->with('divisi')->orderBy('id_payment')->paginate(50);
         $accounts = PaymentFundingAccount::options()->where('account_code', Workflow::BATCH_BANK);
         $plans = $this->workflow->visible($actor)->whereIn('payment_id', $payments->pluck('id_payment'))
             ->get(['payment_id', 'planned_funding_account', 'planned_expense_coa'])->keyBy('payment_id');
@@ -46,16 +44,9 @@ final class Controller extends BaseController
 
     public function createBatch(Request $request)
     {
-        $actor = $this->workflow->actor($request);
-        $input = $request->validate([
-            'payments' => 'required|array|min:1|max:50', 'payments.*' => 'integer|distinct',
-            'funding_account' => 'required|string|max:30', 'business_date' => 'required|date_format:Y-m-d',
-            'recipient_bank' => 'sometimes|array', 'recipient_bank.*' => 'nullable|string|max:100',
-            'expense_coa' => 'sometimes|array', 'expense_coa.*' => 'nullable|string|max:50',
-            'direct_operating_expense' => 'sometimes|array', 'direct_operating_expense.*' => 'in:1',
-        ]);
-        $id = $this->workflow->batch($input['payments'], $actor, $input['funding_account'], $input['business_date'],
-            $input['recipient_bank'] ?? [], $input['expense_coa'] ?? [], $input['direct_operating_expense'] ?? []);
+        $id = app(BatchPreparation::class)->create($request, $request->only([
+            'payments', 'funding_account', 'business_date', 'recipient_bank', 'expense_coa', 'direct_operating_expense',
+        ]));
 
         return redirect()->route('payment.erp.batch', $id)->with('success', 'Batch siap dicetak dan diperiksa Direktur.');
     }

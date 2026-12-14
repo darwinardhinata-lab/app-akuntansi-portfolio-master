@@ -222,9 +222,14 @@ final class Workflow
         }, 3);
     }
 
+    public function canViewBatches(array $actor): bool
+    {
+        return (bool) array_intersect($actor['roles'], self::CENTRAL);
+    }
+
     public function getBatch(int $id, array $actor): object
     {
-        abort_unless(array_intersect($actor['roles'], self::CENTRAL), 403);
+        abort_unless($this->canViewBatches($actor), 403);
         return $this->batchQuery($id, $actor)->firstOrFail();
     }
 
