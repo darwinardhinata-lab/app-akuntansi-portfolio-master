@@ -15,6 +15,7 @@ final class ErpPanelProvider extends PanelProvider
             $panel->navigation(function (NavigationBuilder $builder): NavigationBuilder {
                 $pages = [
                     \Filament\Pages\Dashboard::class,
+                    \App\Filament\Pages\NativePaymentPlans::class,
                     \App\Filament\Pages\BankPayments::class,
                     \App\Filament\Pages\ApReconciliationQueue::class,
                     \App\Filament\Pages\GeneralLedger::class,
@@ -33,7 +34,7 @@ final class ErpPanelProvider extends PanelProvider
                 fn () => new \Illuminate\Support\HtmlString(\Illuminate\Support\Facades\Blade::render('@livewireScripts')))
             ->resources([\App\Filament\Resources\DivisionResource::class, \App\Filament\Resources\AuxiliaryMaterialResource::class, \App\Filament\Resources\PartyResource::class, \App\Filament\Resources\YarnResource::class, \App\Filament\Resources\FabricResource::class])
             ->widgets(config('platform.finance_focus_navigation') ? [] : [\App\Filament\Widgets\DivisionOverview::class])
-            ->pages([\Filament\Pages\Dashboard::class, \App\Filament\Pages\ApReconciliationQueue::class, \App\Filament\Pages\BankPayments::class, \App\Filament\Pages\GeneralLedger::class])
+            ->pages([\Filament\Pages\Dashboard::class, \App\Filament\Pages\NativePaymentPlans::class, \App\Filament\Pages\ApReconciliationQueue::class, \App\Filament\Pages\BankPayments::class, \App\Filament\Pages\GeneralLedger::class])
             ->middleware([
                 \Illuminate\Cookie\Middleware\EncryptCookies::class,
                 \Illuminate\Cookie\Middleware\AddQueuedCookiesToResponse::class,
