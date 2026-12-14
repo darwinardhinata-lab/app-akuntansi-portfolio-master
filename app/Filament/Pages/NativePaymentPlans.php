@@ -12,6 +12,7 @@ use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
 use Filament\Tables\Columns\TextColumn;
@@ -115,8 +116,12 @@ final class NativePaymentPlans extends Page implements HasTable
                 TextColumn::make('divisi.nama_divisi')->label(__('erp.division_label')),
                 TextColumn::make('keterangan')->label(__('erp.description'))->searchable()->limit(75)->wrap(),
                 TextColumn::make('nominal')->label(__('erp.submission_rp'))->money('IDR'),
+                TextColumn::make('nominal_aktual')->label(__('erp.actual_rp'))->money('IDR')->placeholder('—'),
                 TextColumn::make('status_payment')->label(__('erp.payment_status_label'))->badge()
-                    ->formatStateUsing(fn (PaymentPlan $record): string => $this->statusLabel($record)),
+                    ->formatStateUsing(fn (PaymentPlan $record): string => __('payment_plan_panel.'.Workflow::stageKey($record, $record)))
+                    ->description(fn (PaymentPlan $record): ?string => $record->decision_note ?: (
+                        $record->request_approval_required ? null : __('payment_initial_approval.skipped')
+                    )),
                 TextColumn::make('funding_account')->label(__('payment_account_plan.funding'))
                     ->state(fn (PaymentPlan $record): ?string => $this->fundingLabel($record))->placeholder('—'),
                 TextColumn::make('planned_expense_coa')->label(__('payment_account_plan.expense'))
@@ -135,6 +140,7 @@ final class NativePaymentPlans extends Page implements HasTable
             ])
             ->recordActions([
                 $this->planAccounts($actor),
+                $this->requestDecision($workflow, $actor),
                 ActionGroup::make([
                     Action::make('attachments')->label(__('payment_plan_form.attachments'))
                         ->url(fn (PaymentPlan $record): string => NativePaymentTools::getUrl(['tool' => 'documents', 'payment' => $record->id_payment])),
@@ -159,6 +165,7 @@ final class NativePaymentPlans extends Page implements HasTable
             ->leftJoin('erp_payment_batches as batch', 'batch.id', '=', 'stage.batch_id')
             ->select(['transaksi_payment_plan.*', 'stage.requester_id', 'stage.request_director_id',
                 'stage.batch_id', 'stage.request_status', 'stage.request_fingerprint',
+                'stage.request_approval_required', 'stage.decision_note',
                 'stage.planned_funding_account', 'stage.planned_expense_coa', 'stage.settlement_snapshot',
                 'batch.funding_account', 'batch.director_approved_at', 'batch.authorized_at']);
     }
@@ -215,17 +222,23 @@ final class NativePaymentPlans extends Page implements HasTable
             ->mapWithKeys(fn (string $key): array => [$key => __('payment_plan_panel.'.$key)])->all();
     }
 
-    private function statusLabel(PaymentPlan $record): string
+    private function requestDecision(Workflow $workflow, array $actor): Action
     {
-        $key = match (true) {
-            $record->status_payment === 'POSTED' => 'posted',
-            $record->status_payment === 'PAID' => 'paid',
-            (bool) $record->authorized_at => 'authorized',
-            (bool) $record->director_approved_at => 'gm',
-            (bool) $record->batch_id => 'director',
-            default => $record->request_status,
-        };
-
-        return __('payment_plan_panel.'.$key);
+        return Action::make('requestDecision')->label(__('payment_plan_panel.review_request'))
+            ->visible(fn (PaymentPlan $record): bool => Workflow::mayDecideRequest($record, $actor))
+            ->schema([
+                Select::make('decision')->label(__('payment_plan_panel.request_decision'))->options([
+                    'approve' => __('payment_plan_panel.approve_request'),
+                    'reject' => __('payment_plan_panel.reject_request'),
+                ])->required()->in(['approve', 'reject'])->live(),
+                Textarea::make('note')->label(__('payment_plan_panel.request_note'))->maxLength(500)
+                    ->requiredIf('decision', 'reject'),
+            ])
+            ->action(function (PaymentPlan $record, array $data) use ($workflow): void {
+                abort_unless(self::canAccess(), 403);
+                $workflow->decideRequest((int) $record->getKey(), $workflow->actor(request()),
+                    $data['decision'] === 'approve', $data['note'] ?? null);
+                Notification::make()->success()->title(__('payment_plan_panel.decision_saved'))->send();
+            });
     }
 }

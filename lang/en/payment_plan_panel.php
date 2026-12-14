@@ -17,4 +17,10 @@ return [
     'paid' => 'Payment confirmed',
     'rejected' => 'Rejected by Director',
     'posted' => 'Journal posted',
+    'review_request' => 'Review Request',
+    'request_decision' => 'Decision',
+    'approve_request' => 'Approve Request',
+    'reject_request' => 'Reject Request',
+    'request_note' => 'Note (required when rejecting)',
+    'decision_saved' => 'Request decision saved.',
 ];

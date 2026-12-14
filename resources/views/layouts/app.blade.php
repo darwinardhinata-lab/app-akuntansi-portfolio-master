@@ -428,6 +428,9 @@
 
 @php
     $financeFocus = config('platform.finance_focus_navigation');
+    $paymentPlanMenuUrl = \App\Filament\Pages\NativePaymentPlans::canAccess()
+        ? \App\Filament\Pages\NativePaymentPlans::getUrl(panel: 'erp')
+        : route('payment.index');
 @endphp
 
 {{-- SIDEBAR --}}
@@ -673,7 +676,7 @@
                     <span class="nav-icon"><i class="fa-solid fa-file-invoice text-warning"></i></span>
                     <span class="nav-text">{{ __('erp.purchase_bill') }}</span>
                 </a>
-                <a href="{{ route('payment.index') }}" class="nav-link {{ request()->routeIs('payment.*', 'payment-plan-v33.*') ? 'active' : '' }}">
+                <a href="{{ $paymentPlanMenuUrl }}" class="nav-link {{ request()->routeIs('payment.*', 'payment-plan-v33.*') ? 'active' : '' }}">
                     <span class="nav-icon"><i class="fa-solid fa-money-check-dollar text-danger"></i></span>
                     <span class="nav-text">{{ __('erp.payment_plan') }}</span>
                 </a>
@@ -1006,7 +1009,7 @@
     <div class="bottom-nav-items">
         <a href="{{ route('dashboard') }}" class="bnav-item {{ request()->routeIs('dashboard*') ? 'active' : '' }}"><i class="fa-solid fa-gauge-high"></i><span>{{ __('erp.home') }}</span></a>
         <a href="{{ route('jurnal.index') }}" class="bnav-item {{ request()->routeIs('jurnal.*') ? 'active' : '' }}"><i class="fa-solid fa-book"></i><span>{{ __('erp.journal') }}</span></a>
-        <a href="{{ route('payment.index') }}" class="bnav-item {{ request()->routeIs('payment.*', 'payment-plan-v33.*') ? 'active' : '' }}"><i class="fa-solid fa-money-check-dollar"></i><span>{{ __('erp.payment') }}</span></a>
+        <a href="{{ $paymentPlanMenuUrl }}" class="bnav-item {{ request()->routeIs('payment.*', 'payment-plan-v33.*') ? 'active' : '' }}"><i class="fa-solid fa-money-check-dollar"></i><span>{{ __('erp.payment') }}</span></a>
         <a href="{{ route('laba-rugi.index') }}" class="bnav-item {{ request()->routeIs('laba-rugi.*') ? 'active' : '' }}"><i class="fa-solid fa-chart-line"></i><span>{{ __('erp.report') }}</span></a>
         <a href="#" class="bnav-item" onclick="toggleSidebar(); return false;"><i class="fa-solid fa-grip"></i><span>{{ __('erp.all_menu') }}</span></a>
     </div>

@@ -11,11 +11,11 @@
         ]) }}">Pratinjau Jurnal</a>
     @endif
 @endif
-@if($stage?->request_status === 'submitted' && in_array('PPL_DIRECTOR', $erpActor['roles'], true) && (int) $stage->requester_id !== (int) $erpActor['id'])
+@if($stage && \App\Modules\PaymentPlan\Native\Workflow::mayDecideRequest($stage, $erpActor))
     <form method="POST" action="{{ route('payment.erp.decision', $item->id_payment) }}" class="mt-2">
         @csrf
-        <input class="form-control form-control-sm mb-1" name="note" maxlength="500" aria-label="Alasan penolakan pengajuan" placeholder="Alasan jika ditolak">
-        <button class="btn btn-sm btn-success" name="decision" value="approve">Setujui Pengajuan</button>
-        <button class="btn btn-sm btn-outline-danger" name="decision" value="reject">Tolak</button>
+        <input class="form-control form-control-sm mb-1" name="note" maxlength="500" aria-label="{{ __('payment_plan_panel.request_note') }}" placeholder="{{ __('payment_plan_panel.request_note') }}">
+        <button class="btn btn-sm btn-success" name="decision" value="approve">{{ __('payment_plan_panel.approve_request') }}</button>
+        <button class="btn btn-sm btn-outline-danger" name="decision" value="reject">{{ __('payment_plan_panel.reject_request') }}</button>
     </form>
 @endif

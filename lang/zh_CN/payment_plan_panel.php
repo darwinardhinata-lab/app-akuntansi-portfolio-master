@@ -17,4 +17,10 @@ return [
     'paid' => '付款已确认',
     'rejected' => '董事已拒绝',
     'posted' => '凭证已过账',
+    'review_request' => '审核申请',
+    'request_decision' => '决定',
+    'approve_request' => '批准申请',
+    'reject_request' => '拒绝申请',
+    'request_note' => '备注（拒绝时必填）',
+    'decision_saved' => '申请审核结果已保存。',
 ];

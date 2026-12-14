@@ -75,19 +75,74 @@ class NativePaymentPlanPanelTest extends TestCase
             ->assertActionHidden(TestAction::make('planAccounts')->table($active));
     }
 
-    public function test_batch_and_settlement_share_the_operational_workflow_in_filament(): void
+    public function test_request_through_journal_agrees_across_filament_and_operational_views(): void
     {
         $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-14 13:00:00', 'Asia/Jakarta'));
         Storage::fake('local');
-        [$finance, $payment, $pending, , $company] = $this->fixture(Workflow::FINANCE);
+
+        [$finance, $template, $pending, , $company] = $this->fixture(Workflow::FINANCE);
+        DB::connection()->getPdo()->sqliteCreateFunction('DATE_FORMAT', fn ($date, $format) => substr($date, 0, 7), 2);
         config(['platform.period_lock_enabled' => true, 'platform.posting_intents_enabled' => true,
             'payment_plan_v33.posting' => false]);
         $category = PaymentCategory::where('name', 'PEMBELIAN & OPERASIONAL')->sole();
         config(['payment_plan_erp.accounting_enabled' => true, 'payment_plan_erp.direct_expense_category_ids' => [$category->id]]);
-        DB::table('erp_payment_workflows')->where('payment_id', $payment->id_payment)
-            ->update(['planned_funding_account' => '111103', 'planned_expense_coa' => '620001']);
-        $this->actingAs($finance)->get('/erp-panel/payment-batches')->assertOk()->assertSee('Siapkan Batch');
+        $permission = Permission::where('code', 'erp.panel.access')->value('id');
+        $roleUser = function (string $code, ?int $division = null) use ($company, $permission): User {
+            $role = Role::create(['code' => $code, 'name' => $code]);
+            $role->permissions()->attach($permission);
+            $user = User::factory()->create(['role' => 'STAFF', 'id_divisi' => $division]);
+            $user->companies()->attach($company->id, ['is_default' => true]);
+            $user->platformRoles()->attach($role->id, ['company_id' => $company->id]);
+
+            return $user;
+        };
+        $director = $roleUser(Workflow::DIRECTOR);
+        $gm = $roleUser(Workflow::GM);
+
+        $manager = $roleUser(Workflow::MANAGER, $template->id_divisi);
+        $list = NativePaymentPlans::getUrl(panel: 'erp');
+        $request = [
+            'id_divisi' => $template->id_divisi, 'tgl_pengajuan' => '2026-12-14',
+            'kategori_payment' => $category->name, 'vendor_toko' => 'Vendor alur lengkap',
+            'penerima_pj' => 'Pemohon uji', 'rekening_va' => '123456',
+            'request_initial_approval' => '1',
+            'items' => [
+                ['keterangan' => 'Item A', 'nominal' => '100.10'],
+                ['keterangan' => 'Item B', 'nominal' => '150.15'],
+            ],
+        ];
+        $this->actingAs($finance)->post(route('payment.erp.panel.submit'), $request)->assertForbidden();
+        $this->actingAs($manager)->post(route('payment.erp.panel.submit'), array_replace($request, [
+            'id_divisi' => $pending->id_divisi,
+        ]))->assertForbidden();
+        $this->post(route('payment.erp.panel.submit'), $request)->assertRedirect($list)->assertSessionHasNoErrors();
+        $payment = PaymentPlan::where('vendor_toko', 'VENDOR ALUR LENGKAP')->sole();
+        $this->assertDatabaseHas('erp_payment_workflows', [
+            'payment_id' => $payment->id_payment, 'requester_id' => $manager->id, 'request_status' => 'submitted',
+        ]);
+        $legacy = route('payment.index', ['search' => $payment->no_transaksi]);
+        $this->get($legacy)->assertOk()->assertSee($payment->no_transaksi)->assertSee('250,25')
+            ->assertSee(__('payment_plan_panel.submitted'))->assertDontSee($pending->no_transaksi);
+        $this->get($list)->assertOk()->assertSee($payment->no_transaksi)->assertSee('250,25')
+            ->assertSee(__('payment_plan_panel.submitted'))->assertDontSee($pending->no_transaksi);
         $this->prepareLivewire();
+        $decide = TestAction::make('requestDecision')->table($payment);
+        Livewire::test(NativePaymentPlans::class)->assertActionHidden($decide);
+        $this->actingAs($director);
+        Livewire::test(NativePaymentPlans::class)
+            ->mountAction($decide)->setActionData(['decision' => 'reject'])->callMountedAction()->assertHasErrors();
+        Livewire::test(NativePaymentPlans::class)
+            ->callAction($decide, ['decision' => 'approve'])->assertHasNoErrors()->assertActionHidden($decide);
+        $this->assertDatabaseHas('erp_payment_workflows', [
+            'payment_id' => $payment->id_payment, 'request_status' => 'ready', 'request_director_id' => $director->id,
+        ]);
+
+        $this->actingAs($finance)->get($legacy)->assertOk()->assertSee(__('payment_plan_panel.ready'));
+        Livewire::test(NativePaymentPlans::class)->callAction(TestAction::make('planAccounts')->table($payment), [
+            'funding_account' => '111103', 'expense_coa' => '620001',
+            'revision' => Workflow::accountPlanRevision(DB::table('erp_payment_workflows')->where('payment_id', $payment->id_payment)->sole()),
+        ])->assertHasNoErrors();
+        $this->get('/erp-panel/payment-batches')->assertOk()->assertSee('Siapkan Batch');
 
         $test = Livewire::test(NativePaymentBatches::class)->assertOk()->mountAction('createBatch');
         $payload = [
@@ -105,18 +160,6 @@ class NativePaymentPlanPanelTest extends TestCase
         $this->assertDatabaseHas('erp_payment_workflows', ['payment_id' => $payment->id_payment, 'batch_id' => $batch->id]);
         $this->assertDatabaseHas('erp_payment_workflows', ['payment_id' => $pending->id_payment, 'batch_id' => null]);
 
-        $permission = Permission::where('code', 'erp.panel.access')->value('id');
-        $roleUser = function (string $code) use ($company, $permission): User {
-            $role = Role::create(['code' => $code, 'name' => $code]);
-            $role->permissions()->attach($permission);
-            $user = User::factory()->create(['role' => 'STAFF']);
-            $user->companies()->attach($company->id, ['is_default' => true]);
-            $user->platformRoles()->attach($role->id, ['company_id' => $company->id]);
-
-            return $user;
-        };
-        $director = $roleUser(Workflow::DIRECTOR);
-        $gm = $roleUser(Workflow::GM);
         $approve = TestAction::make('approve')->table($batch);
         $authorize = TestAction::make('authorize')->table($batch);
         Livewire::test(NativePaymentBatches::class)->assertActionHidden($approve)->assertActionHidden($authorize);
@@ -139,7 +182,7 @@ class NativePaymentPlanPanelTest extends TestCase
         $post = route('payment.erp.panel.post', $args);
         $proof = route('payment.erp.panel.proof', $args);
         $input = fn (array $overrides = []): array => array_replace([
-            'version' => '0', 'bank_reference' => 'TEST-SETTLE-1', 'amount' => '250.00',
+            'version' => '0', 'bank_reference' => 'TEST-SETTLE-1', 'amount' => '250.25',
             'paid_date' => '2026-12-14',
             'proof' => UploadedFile::fake()->createWithContent('test-proof.pdf', "%PDF-1.4\n%%EOF"),
         ], $overrides);
@@ -149,7 +192,13 @@ class NativePaymentPlanPanelTest extends TestCase
             ->assertSee(__('payment_settlement_panel.proof'));
         $this->postJson($confirm, $input(['proof' => UploadedFile::fake()->createWithContent('wrong.txt', 'invalid')]))
             ->assertUnprocessable()->assertJsonValidationErrors('proof');
+        $this->post($confirm, $input(['amount' => '250.24']))->assertConflict();
+        $this->assertDatabaseCount('erp_payment_confirmations', 0);
         $this->post($confirm, $input())->assertRedirect($settlement);
+        $this->post(route('payment.erp.confirm', $args), $input())->assertRedirect(route('payment.erp.batch', $batch));
+        $this->assertDatabaseCount('erp_payment_confirmations', 1);
+        $this->get($legacy)->assertOk()->assertSee(__('payment_plan_panel.paid'))->assertSee('250,25');
+        $this->get($list)->assertOk()->assertSee(__('payment_plan_panel.paid'))->assertSee('250,25');
         $this->assertDatabaseHas('transaksi_payment_plan', ['id_payment' => $payment->id_payment, 'status_payment' => 'PAID']);
         $this->assertDatabaseCount('journal_headers', 0);
         $this->get($proof)->assertOk()->assertHeader('Content-Type', 'application/pdf');
@@ -157,22 +206,36 @@ class NativePaymentPlanPanelTest extends TestCase
 
         $accountant = $roleUser(Workflow::ACCOUNTANT);
         $page = $this->actingAs($accountant)->get($preview)->assertOk()
-            ->assertSee($post)->assertSee('620001')->assertSee('111103')->assertSee('250,00');
+            ->assertSee($post)->assertSee('620001')->assertSee('111103')->assertSee('250,25');
+        $oldPreview = $this->get(route('payment.erp.posting.preview', $args))->assertOk()
+            ->assertSee('620001')->assertSee('111103')->assertSee('250,25');
+        $this->assertSame($payment->no_transaksi, $oldPreview->viewData('snapshot')['doc']);
         $this->assertDatabaseCount('journal_headers', 0);
         preg_match('/name="token" value="([a-f0-9]{64})"/', $page->getContent(), $matches);
         $this->assertNotEmpty($matches[1] ?? null);
         $intent = ['version' => '1', 'token' => $matches[1]];
+        $this->assertSame($intent['token'], $oldPreview->viewData('token'));
         DB::table('accounting_periods')->insert(['month' => '2026-12', 'closed' => true, 'created_at' => now(), 'updated_at' => now()]);
         $this->post($post, $intent)->assertConflict();
         $this->assertDatabaseCount('journal_headers', 0);
         DB::table('accounting_periods')->where('month', '2026-12')->update(['closed' => false]);
         $this->post($post, $intent)->assertRedirect($settlement);
+        $this->post(route('payment.erp.posting.store', $args), $intent)->assertRedirect(route('payment.erp.batch', $batch));
         $this->post($post, $intent)->assertRedirect($settlement);
         $this->assertDatabaseCount('journal_headers', 1);
-        $this->assertDatabaseHas('journal_details', ['account_code' => '620001', 'position' => 'DEBET', 'amount' => '250.00']);
-        $this->assertDatabaseHas('journal_details', ['account_code' => '111103', 'position' => 'KREDIT', 'amount' => '250.00']);
+        $this->assertDatabaseCount('journal_details', 2);
+        $journal = DB::table('journal_headers')->sole();
+        $this->assertDatabaseHas('journal_headers', [
+            'journal_id' => $journal->journal_id, 'payment_id' => $payment->id_payment,
+            'source_doc_no' => $payment->no_transaksi, 'debit' => '250.25', 'credit' => '250.25',
+        ]);
+        $this->assertDatabaseHas('journal_details', ['account_code' => '620001', 'position' => 'DEBET', 'amount' => '250.25']);
+        $this->assertDatabaseHas('journal_details', ['account_code' => '111103', 'position' => 'KREDIT', 'amount' => '250.25']);
+        $this->get($legacy)->assertOk()->assertSee(__('payment_plan_panel.posted'))->assertSee('250,25');
+        $this->get($list)->assertOk()->assertSee(__('payment_plan_panel.posted'))->assertSee('250,25');
+        $this->get(route('payment.erp.batch', $batch))->assertOk()->assertSee($journal->journal_id);
         $this->assertDatabaseHas('transaksi_payment_plan', ['id_payment' => $payment->id_payment, 'status_payment' => 'POSTED']);
-        $this->get($settlement)->assertOk()->assertDontSee($post);
+        $this->get($settlement)->assertOk()->assertDontSee($post)->assertSee($journal->journal_id);
         $printSettlement = route('payment.erp.print', [$payment->id_payment, 'settlement']);
         $this->get(NativePaymentPlans::getUrl(panel: 'erp'))->assertOk()->assertSee($printSettlement);
         $this->get($printSettlement)->assertOk()->assertSee('250')->assertSee('结算');
@@ -260,6 +323,27 @@ class NativePaymentPlanPanelTest extends TestCase
         $this->assertStringNotContainsString($pending->no_transaksi, $csv);
         $this->assertStringNotContainsString($legacy->no_transaksi, $csv);
         $this->assertDatabaseCount('journal_headers', 0);
+    }
+
+    public function test_desktop_and_mobile_payment_plan_menu_prefer_filament_for_eligible_users(): void
+    {
+        [$manager, , , $role] = $this->fixture(Workflow::MANAGER);
+        DB::connection()->getPdo()->sqliteCreateFunction('DATE_FORMAT', fn ($date, $format) => substr($date, 0, 7), 2);
+        $legacy = route('payment.index');
+        $panel = NativePaymentPlans::getUrl(panel: 'erp');
+        $this->actingAs($manager);
+
+        foreach ([$panel, $legacy] as $destination) {
+            $document = new \DOMDocument();
+            @$document->loadHTML($this->get($legacy)->assertOk()->getContent());
+            $xpath = new \DOMXPath($document);
+            foreach (['sidebar', 'bottomNav'] as $nav) {
+                $this->assertSame(1, $xpath->query('//*[@id="'.$nav.'"]//a[@href="'.$destination.'"]')->length);
+            }
+            $role->permissions()->detach();
+        }
+
+        $this->get($panel)->assertForbidden();
     }
 
     private function prepareLivewire(): void

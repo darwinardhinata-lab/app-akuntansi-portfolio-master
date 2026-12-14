@@ -136,6 +136,26 @@ final class Workflow
         };
     }
 
+    public static function stageKey(PaymentPlan $payment, ?object $stage): string
+    {
+        return match (true) {
+            $payment->status_payment === 'POSTED' => 'posted',
+            $payment->status_payment === 'PAID' => 'paid',
+            (bool) $stage?->authorized_at => 'authorized',
+            (bool) $stage?->director_approved_at => 'gm',
+            (bool) $stage?->batch_id => 'director',
+            default => $stage?->request_status ?? 'submitted',
+        };
+    }
+
+    public static function mayDecideRequest(object $stage, array $actor): bool
+    {
+        return in_array(self::DIRECTOR, $actor['roles'], true)
+            && (int) $stage->requester_id !== (int) $actor['id']
+            && $stage->request_status === 'submitted'
+            && (bool) $stage->request_approval_required;
+    }
+
     public function decideRequest(int $id, array $actor, bool $approve, ?string $note): void
     {
         $this->requireRole($actor, self::DIRECTOR);

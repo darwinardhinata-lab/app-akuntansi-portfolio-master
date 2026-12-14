@@ -17,4 +17,10 @@ return [
     'paid' => 'Pembayaran terkonfirmasi',
     'rejected' => 'Ditolak Direktur',
     'posted' => 'Jurnal diposting',
+    'review_request' => 'Tinjau Pengajuan',
+    'request_decision' => 'Keputusan',
+    'approve_request' => 'Setujui Pengajuan',
+    'reject_request' => 'Tolak Pengajuan',
+    'request_note' => 'Catatan (wajib jika ditolak)',
+    'decision_saved' => 'Keputusan pengajuan tersimpan.',
 ];

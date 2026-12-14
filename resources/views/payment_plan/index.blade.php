@@ -235,6 +235,7 @@
                             @php $details = $item->details ?? collect(); @endphp
                             @php
                                 $stage = $erpStages[$item->id_payment] ?? null;
+                                $amountDecimals = $stage ? 2 : 0;
                                 $canPlan = $showAccountPlan && $stage
                                     && $erpWorkflow::isAccountPlanner($stage, $erpActor) && $erpWorkflow::canPlanAccounts($item, $stage);
                                 $planForm = 'payment-account-plan-'.$item->id_payment;
@@ -335,11 +336,11 @@
                                         <span class="badge bg-light text-muted border">-</span>
                                     @endif
                                 </td>
-                                <td class="text-end fw-bold py-2">{{ number_format($item->nominal, 0, ',', '.') }}</td>
+                                <td class="text-end fw-bold py-2">{{ number_format($item->nominal, $amountDecimals, ',', '.') }}</td>
                                 <td class="text-end fw-bold py-2 {{ $item->nominal_aktual !== null && (float) $item->nominal_aktual != (float) $item->nominal ? 'text-danger' : 'text-muted' }}">
-                                    {{ $item->nominal_aktual !== null ? number_format($item->nominal_aktual, 0, ',', '.') : '-' }}
+                                    {{ $item->nominal_aktual !== null ? number_format($item->nominal_aktual, $amountDecimals, ',', '.') : '-' }}
                                 </td>
-                                <td class="text-end fw-bold text-success py-2">{{ number_format($item->nominal_aktual_efektif, 0, ',', '.') }}</td>
+                                <td class="text-end fw-bold text-success py-2">{{ number_format($item->nominal_aktual_efektif, $amountDecimals, ',', '.') }}</td>
                                 <td class="text-center py-2">
                                     @if($erpWorkflow ?? null)
                                         @if($stage) @include('payment_plan.erp_actions', ['stage' => $stage, 'item' => $item]) @endif
@@ -395,9 +396,9 @@
                                                         <td class="text-center">{{ rtrim(rtrim(number_format($d->qty ?? 1, 2, ',', '.'), '0'), ',') }}</td>
                                                         <td class="text-center">{{ $d->satuan ?? 'Pcs' }}</td>
                                                         <td class="text-end">{{ $d->harga_satuan !== null ? number_format($d->harga_satuan, 0, ',', '.') : '-' }}</td>
-                                                        <td class="text-end fw-bold">{{ number_format($d->nominal, 0, ',', '.') }}</td>
+                                                        <td class="text-end fw-bold">{{ number_format($d->nominal, $amountDecimals, ',', '.') }}</td>
                                                         <td class="text-end {{ $d->nominal_aktual !== null && (float) $d->nominal_aktual != (float) $d->nominal ? 'text-danger fw-bold' : 'text-muted' }}">
-                                                            {{ $d->nominal_aktual !== null ? number_format($d->nominal_aktual, 0, ',', '.') : '-' }}
+                                                            {{ $d->nominal_aktual !== null ? number_format($d->nominal_aktual, $amountDecimals, ',', '.') : '-' }}
                                                         </td>
                                                         <td class="text-center">
                                                             @if($d->bukti_file)
@@ -415,7 +416,7 @@
                                                     <tr class="table-light">
                                                         <td colspan="5" class="text-end fw-bold">{{ __('erp.total_caps') }}</td>
                                                         <td class="text-end fw-bold text-primary">{{ number_format($details->sum('nominal'), 0, ',', '.') }}</td>
-                                                        <td class="text-end fw-bold text-success">{{ number_format($details->sum(fn($d) => $d->nominal_aktual ?? $d->nominal), 0, ',', '.') }}</td>
+                                                        <td class="text-end fw-bold text-success">{{ number_format($details->sum(fn($d) => $d->nominal_aktual ?? $d->nominal), $amountDecimals, ',', '.') }}</td>
                                                         <td></td>
                                                     </tr>
                                                 </tfoot>
