@@ -28,6 +28,26 @@ final class Accounting
         return (bool) config('payment_plan_erp.accounting_enabled');
     }
 
+    public static function controlsEnabled(): bool
+    {
+        return self::enabled() && config('platform.posting_intents_enabled')
+            && AccountingPeriodGuard::enabled() && !config('payment_plan_v33.posting');
+    }
+
+    public function canConfirmActor(object $batch, object $row, array $actor): bool
+    {
+        return $this->workflow->canMake($actor)
+            && !in_array((int) $actor['id'], [(int) $row->requester_id, (int) $row->request_director_id,
+                (int) $batch->director_id, (int) $batch->authorizer_id], true);
+    }
+
+    public function canPostActor(object $batch, object $row, object $paid, array $actor): bool
+    {
+        return in_array(Workflow::ACCOUNTANT, $actor['roles'], true)
+            && !in_array((int) $actor['id'], [(int) $row->requester_id, (int) $row->request_director_id,
+                (int) $batch->maker_id, (int) $batch->director_id, (int) $batch->authorizer_id, (int) $paid->confirmed_by], true);
+    }
+
     public function approveBasis(PaymentPlan $payment, string $funding, ?string $expense): array
     {
         $categoryIds = config('payment_plan_erp.direct_expense_category_ids', []);
@@ -59,8 +79,7 @@ final class Accounting
         try {
             $used = DB::transaction(function () use ($batch, $payment, $actor, $input, $amount, $reference, $path, $digest) {
                 [$record, $row, $source, $snapshot] = $this->context($batch, $payment, $actor);
-                abort_if(in_array((int) $actor['id'], [(int) $row->requester_id, (int) $row->request_director_id,
-                    (int) $record->director_id, (int) $record->authorizer_id], true), 403);
+                abort_unless($this->canConfirmActor($record, $row, $actor), 403);
                 $existing = $this->confirmation($payment, $actor);
                 if ($existing) {
                     abort_unless($existing->bank_reference === $reference && $existing->paid_date === $input['paid_date']
@@ -200,8 +219,7 @@ final class Accounting
     {
         $paid = $this->confirmation($payment, $actor);
         abort_unless($paid, 409, 'Pembayaran belum dikonfirmasi.');
-        abort_if(in_array((int) $actor['id'], [(int) $row->requester_id, (int) $row->request_director_id,
-            (int) $batch->maker_id, (int) $batch->director_id, (int) $batch->authorizer_id, (int) $paid->confirmed_by], true), 403);
+        abort_unless($this->canPostActor($batch, $row, $paid, $actor), 403);
 
         return $paid;
     }
@@ -215,8 +233,7 @@ final class Accounting
     private function requireControls(): void
     {
         abort_unless(self::enabled(), 404);
-        abort_unless(config('platform.posting_intents_enabled') && AccountingPeriodGuard::enabled()
-            && ! config('payment_plan_v33.posting'), 409, 'Kontrol posting ERP belum aktif atau posting v33 masih aktif.');
+        abort_unless(self::controlsEnabled(), 409, 'Kontrol posting ERP belum aktif atau posting v33 masih aktif.');
     }
 
     private function expense(string $code): array

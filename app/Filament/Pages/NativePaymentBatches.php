@@ -86,6 +86,9 @@ final class NativePaymentBatches extends Page implements HasTable
                 $this->decision('authorize', Workflow::GM, true),
                 Action::make('print')->label(__('payment_batch_panel.print'))->openUrlInNewTab()
                     ->url(fn (ErpPaymentBatch $record): string => route('payment.erp.batch', ['batch' => $record->getKey(), 'print' => 1])),
+                Action::make('settlement')->label(__('payment_settlement_panel.title'))
+                    ->visible(fn (ErpPaymentBatch $record): bool => Accounting::enabled() && (bool) $record->authorized_at)
+                    ->url(fn (ErpPaymentBatch $record): string => NativePaymentSettlement::getUrl(['batch' => $record->getKey()])),
                 Action::make('operational')->label(__('payment_plan_panel.operational_workflow'))
                     ->url(fn (ErpPaymentBatch $record): string => route('payment.erp.batch', $record->getKey())),
             ]);

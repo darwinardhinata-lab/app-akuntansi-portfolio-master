@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Filament\Pages\NativePaymentBatches;
 use App\Filament\Pages\NativePaymentPlans;
+use App\Filament\Pages\NativePaymentSettlement;
 use App\Models\ErpPaymentBatch;
 use App\Models\PaymentCategory;
 use App\Models\MasterDivisi;
@@ -17,7 +18,9 @@ use Database\Seeders\PlatformPermissionSeeder;
 use Filament\Actions\Testing\TestAction;
 use Filament\Facades\Filament;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -70,9 +73,13 @@ class NativePaymentPlanPanelTest extends TestCase
             ->assertActionHidden(TestAction::make('planAccounts')->table($active));
     }
 
-    public function test_batch_can_be_prepared_and_reviewed_by_distinct_roles_in_filament(): void
+    public function test_batch_and_settlement_share_the_operational_workflow_in_filament(): void
     {
+        $this->travelTo(\Illuminate\Support\Carbon::parse('2026-12-14 13:00:00', 'Asia/Jakarta'));
+        Storage::fake('local');
         [$finance, $payment, $pending, , $company] = $this->fixture(Workflow::FINANCE);
+        config(['platform.period_lock_enabled' => true, 'platform.posting_intents_enabled' => true,
+            'payment_plan_v33.posting' => false]);
         $category = PaymentCategory::where('name', 'PEMBELIAN & OPERASIONAL')->sole();
         config(['payment_plan_erp.accounting_enabled' => true, 'payment_plan_erp.direct_expense_category_ids' => [$category->id]]);
         DB::table('erp_payment_workflows')->where('payment_id', $payment->id_payment)
@@ -122,6 +129,48 @@ class NativePaymentPlanPanelTest extends TestCase
         $this->assertDatabaseHas('erp_payment_batches', ['id' => $batch->id, 'director_id' => $director->id, 'authorizer_id' => $gm->id]);
         $this->assertDatabaseCount('erp_payment_confirmations', 0);
         $this->assertDatabaseCount('journal_headers', 0);
+
+        $settlement = NativePaymentSettlement::getUrl(['batch' => $batch->id], panel: 'erp');
+        $preview = NativePaymentSettlement::getUrl(['batch' => $batch->id, 'preview' => $payment->id_payment], panel: 'erp');
+        $args = ['batch' => $batch->id, 'payment' => $payment->id_payment];
+        $confirm = route('payment.erp.panel.confirm', $args);
+        $post = route('payment.erp.panel.post', $args);
+        $proof = route('payment.erp.panel.proof', $args);
+        $input = fn (array $overrides = []): array => array_replace([
+            'version' => '0', 'bank_reference' => 'TEST-SETTLE-1', 'amount' => '250.00',
+            'paid_date' => '2026-12-14',
+            'proof' => UploadedFile::fake()->createWithContent('test-proof.pdf', "%PDF-1.4\n%%EOF"),
+        ], $overrides);
+
+        $this->post($confirm, $input())->assertForbidden();
+        $this->actingAs($finance)->get($settlement)->assertOk()->assertSee($confirm)
+            ->assertSee(__('payment_settlement_panel.proof'));
+        $this->postJson($confirm, $input(['proof' => UploadedFile::fake()->createWithContent('wrong.txt', 'invalid')]))
+            ->assertUnprocessable()->assertJsonValidationErrors('proof');
+        $this->post($confirm, $input())->assertRedirect($settlement);
+        $this->assertDatabaseHas('transaksi_payment_plan', ['id_payment' => $payment->id_payment, 'status_payment' => 'PAID']);
+        $this->assertDatabaseCount('journal_headers', 0);
+        $this->get($proof)->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->get($preview)->assertForbidden();
+
+        $accountant = $roleUser(Workflow::ACCOUNTANT);
+        $page = $this->actingAs($accountant)->get($preview)->assertOk()
+            ->assertSee($post)->assertSee('620001')->assertSee('111103')->assertSee('250,00');
+        $this->assertDatabaseCount('journal_headers', 0);
+        preg_match('/name="token" value="([a-f0-9]{64})"/', $page->getContent(), $matches);
+        $this->assertNotEmpty($matches[1] ?? null);
+        $intent = ['version' => '1', 'token' => $matches[1]];
+        DB::table('accounting_periods')->insert(['month' => '2026-12', 'closed' => true, 'created_at' => now(), 'updated_at' => now()]);
+        $this->post($post, $intent)->assertConflict();
+        $this->assertDatabaseCount('journal_headers', 0);
+        DB::table('accounting_periods')->where('month', '2026-12')->update(['closed' => false]);
+        $this->post($post, $intent)->assertRedirect($settlement);
+        $this->post($post, $intent)->assertRedirect($settlement);
+        $this->assertDatabaseCount('journal_headers', 1);
+        $this->assertDatabaseHas('journal_details', ['account_code' => '620001', 'position' => 'DEBET', 'amount' => '250.00']);
+        $this->assertDatabaseHas('journal_details', ['account_code' => '111103', 'position' => 'KREDIT', 'amount' => '250.00']);
+        $this->assertDatabaseHas('transaksi_payment_plan', ['id_payment' => $payment->id_payment, 'status_payment' => 'POSTED']);
+        $this->get($settlement)->assertOk()->assertDontSee($post);
     }
 
     private function prepareLivewire(): void

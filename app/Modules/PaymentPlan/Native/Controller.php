@@ -2,6 +2,7 @@
 
 namespace App\Modules\PaymentPlan\Native;
 
+use App\Filament\Pages\NativePaymentSettlement;
 use App\Http\Controllers\Controller as BaseController;
 use App\Models\PaymentPlan;
 use App\Models\User;
@@ -99,7 +100,7 @@ final class Controller extends BaseController
         ]);
         $this->accounting->confirm($batch, $payment, $actor, $input, $input['proof']);
 
-        return redirect()->route('payment.erp.batch', $batch)->with('success', 'Pembayaran terkonfirmasi.');
+        return $this->accountingRedirect($request, $batch)->with('success', 'Pembayaran terkonfirmasi.');
     }
 
     public function previewPosting(Request $request, int $batch, int $payment)
@@ -116,7 +117,14 @@ final class Controller extends BaseController
         $input = $request->validate(['version' => 'required|integer|in:1', 'token' => 'required|string|size:64']);
         $journal = $this->accounting->post($batch, $payment, $actor, (int) $input['version'], $input['token']);
 
-        return redirect()->route('payment.erp.batch', $batch)->with('success', 'Jurnal tersimpan: '.$journal);
+        return $this->accountingRedirect($request, $batch)->with('success', 'Jurnal tersimpan: '.$journal);
+    }
+
+    private function accountingRedirect(Request $request, int $batch): \Illuminate\Http\RedirectResponse
+    {
+        return $request->routeIs('payment.erp.panel.*')
+            ? redirect()->to(NativePaymentSettlement::getUrl(['batch' => $batch], panel: 'erp'))
+            : redirect()->route('payment.erp.batch', $batch);
     }
 
     public function paymentProof(Request $request, int $batch, int $payment)

@@ -1,6 +1,8 @@
 <?php
 
+use App\Http\Middleware\EnsureErpPanelAccess;
 use App\Modules\PaymentPlan\Native\AccountPlanningController;
+use App\Modules\PaymentPlan\Native\Controller as NativeController;
 use App\Modules\PaymentPlan\Native\HistoryArchive;
 use App\Modules\PaymentPlan\Native\RequestMutationController;
 use App\Modules\PaymentPlan\Http\Controllers\WorkflowController;
@@ -27,3 +29,14 @@ Route::middleware('auth')->prefix('payment-plan/erp/requests')->name('payment.er
     Route::put('{payment}', [RequestMutationController::class, 'update'])->whereNumber('payment')->name('update');
     Route::delete('{payment}', [RequestMutationController::class, 'destroy'])->whereNumber('payment')->name('destroy');
 });
+
+
+Route::middleware(EnsureErpPanelAccess::class)
+    ->prefix('erp-panel/payment-settlement/{batch}/payments/{payment}')
+    ->where(['batch' => '[0-9]+', 'payment' => '[0-9]+'])
+    ->name('payment.erp.panel.')
+    ->group(function () {
+        Route::post('confirm', [NativeController::class, 'confirmPayment'])->name('confirm');
+        Route::post('journal', [NativeController::class, 'postJournal'])->name('post');
+        Route::get('proof', [NativeController::class, 'paymentProof'])->name('proof');
+    });

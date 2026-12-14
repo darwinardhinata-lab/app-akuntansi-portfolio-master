@@ -102,7 +102,12 @@ final class NativePaymentPlans extends Page implements HasTable
                         }
                     }),
             ])
-            ->recordActions([$this->planAccounts($actor)]);
+            ->recordActions([
+                $this->planAccounts($actor),
+                Action::make('settlement')->label(__('payment_settlement_panel.title'))
+                    ->visible(fn (PaymentPlan $record): bool => NativePaymentSettlement::canAccess() && (bool) $record->authorized_at)
+                    ->url(fn (PaymentPlan $record): string => NativePaymentSettlement::getUrl(['batch' => $record->batch_id])),
+            ]);
     }
 
     private function records(Workflow $workflow, array $actor): Builder
